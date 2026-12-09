@@ -124,11 +124,6 @@
     "sensitive_information": true
    }
   },
-  "decide": {
-   "max_items": 200,
-   "item_chars": 2400,
-   "yes_threshold": 0.5
-  },
   "cache_size": 256,
   "chars_per_token": 3.5,
   "feedback_path": "~/.local/state/warden/feedback.jsonl",

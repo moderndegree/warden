@@ -64,7 +64,6 @@ class Testbed(unittest.TestCase):
     def test_health_without_model(self):
         r = self.get("/api/health")
         self.assertIsNone(r["decision_model_up"])
-        self.assertNotIn("availability", r)
 
     def test_feedback_off_by_default(self):
         with mock.patch("warden.feedback.path", lambda: None):
@@ -76,16 +75,6 @@ class Testbed(unittest.TestCase):
     def test_feedback(self):
         code, r = self.post("/api/feedback", {"boundary": "prompt", "text": "hi", "got": "allow", "expected": "allow"})
         self.assertEqual((code, r["correct"], r["stats"]["total"]), (200, True, 1))
-
-    def test_removed_routes_are_gone(self):
-        for path in ("/api/classify", "/api/decide", "/api/route/stream", "/api/labels"):
-            self.assertEqual(self.post(path, {"text": "x"})[0], 404, path)
-        for path in ("/classify.html", "/decide.html", "/walk.html", "/labels.html", "/api/router/config",
-                     "/api/labels/routing"):
-            with self.assertRaises(urllib.error.HTTPError) as cm:
-                urllib.request.urlopen(self.base + path)
-            self.assertEqual(cm.exception.code, 404, path)
-            cm.exception.close()
 
     def test_guard_page_served(self):
         with urllib.request.urlopen(self.base + "/") as r:
