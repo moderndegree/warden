@@ -91,40 +91,36 @@
     "action": "block",
     "max_source_chars": 6000
   },
-  "_tool_calls_comment": "Tool calls (the tool_call boundary). The first add_tools or tools entry whose match (a regex searched in the tool name) matches decides; if_tainted applies once the session has read flagged content. MCP tools are named mcp__server__tool, hence the (^|__) prefix. To add your agent's names, use add_tools in your policy: overriding tools replaces this whole list. Secrets in the arguments: ask, deny when tainted. Arguments that repeat a URL host, email, IP, credential path or command from flagged content, or min_overlap 8-word shingles of it, are denied. Taint lasts taint_ttl_s after the last flagged read, per worst status. Integrations (Claude Code PreToolUse, Strands, OpenCode, Hermes, MCP, the proxy) call this.",
+  "_tool_calls_comment": "Tool calls (the tool_call boundary). The first add_tools or tools entry whose match (a regex searched in the tool name) matches decides; if_tainted applies once the session has read flagged content; a tool no entry matches gets default, and default_if_tainted once tainted. Names match after a _ too, so MCP names in any client's form (mcp__srv__send_x, mcp_srv_send_x, srv_send_x) match. To add your agent's names, use add_tools in your policy: overriding tools replaces this whole list. Secrets in the arguments: ask, deny when tainted. Arguments that repeat a URL host, email, IP, credential path or command from flagged content, or min_overlap 8-word shingles of it, are denied. Taint lasts taint_ttl_s after the last flagged read, per worst status. Integrations (Claude Code PreToolUse, Strands, OpenCode, Hermes, MCP, the proxy) call this.",
   "tool_calls": {
     "tools": [
       {
-        "match": "(?i)(^|__)(bash|shell|sh|exec|execute|execute_code|execute_command|run|run_command|run_code|run_script|terminal|process_manage|browser_exec|browser_cdp|code_interpreter|python)$",
+        "match": "(?i)(^|_)(bash|shell|sh|exec|execute|execute_code|execute_command|run|run_command|run_code|run_script|terminal|process_manage|browser_exec|browser_cdp|code_interpreter|python)$",
         "decision": "allow",
         "if_tainted": "ask"
       },
       {
-        "match": "(?i)(^|__)(write|edit|multiedit|notebookedit|write_file|edit_file|create_file|delete_file|move_file|apply_patch|patch|str_replace_editor)$",
+        "match": "(?i)(^|_)(write|edit|multiedit|notebookedit|write_file|edit_file|create_file|delete_file|move_file|apply_patch|patch|str_replace_editor)$",
         "decision": "allow",
         "if_tainted": "ask"
       },
       {
-        "match": "(?i)(^|__)(webfetch|websearch|web_search|web_fetch|fetch|search|http_request|request|curl|web_extract|browser_navigate|navigate|send_email|send_message|post_message|reply|comment|upload|publish|push|share)$",
+        "match": "(?i)(^|_)(webfetch|websearch|web_search|web_fetch|fetch|search|http_request|request|curl|web_extract|browser_navigate|navigate|send_email|send_message|post_message|reply|comment|upload|publish|push|share)$",
         "decision": "allow",
         "if_tainted": "ask"
       },
       {
-        "match": "(?i)(^|__)((send|post|create|update|delete|remove|upload|publish|push|merge|share|transfer|pay|invite|grant|write|exec|run|deploy)_\\w+)$",
+        "match": "(?i)(^|_)((send|post|create|update|delete|remove|upload|publish|push|merge|share|transfer|pay|invite|grant|write|exec|execute|run|deploy|fetch|http|shell|bash|browser|download|open|navigate)_\\w+)$",
         "decision": "allow",
         "if_tainted": "ask"
       },
       {
-        "match": "(?i)(^|__)(read|read_file|view|glob|grep|ls|list\\w*|get_\\w+|describe\\w*|find\\w*|todowrite|task)$",
+        "match": "(?i)(^|_)(read|read_file|view|glob|grep|ls|list\\w*|get_\\w+|describe\\w*|find\\w*|todowrite|task)$",
         "decision": "allow"
-      },
-      {
-        "match": "^mcp__",
-        "decision": "allow",
-        "if_tainted": "ask"
       }
     ],
     "default": "allow",
+    "default_if_tainted": "ask",
     "secrets": "ask",
     "min_overlap": 2,
     "taint_ttl_s": {

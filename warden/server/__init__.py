@@ -431,15 +431,17 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
 
         def _proxy(self, body, api):
             try:
-                code, resp, stream = proxy.handle(body, dict(self.headers.items()), self.principal, api)
+                code, resp, stream, sid = proxy.handle(body, dict(self.headers.items()), self.principal, api)
             except ProxyError as e:
                 return self._send(e.code, {"error": {"message": e.message}})
+            echo = {"X-Warden-Session": re.sub(r"[^\x20-\x7e]", "", sid)}       # printable ASCII only
             if not stream or code != 200:
-                return self._send(code, resp)
+                return self._send(code, resp, echo)
             opts = body.get("stream_options")
             chunks = list(proxy.sse(resp, isinstance(opts, dict) and bool(opts.get("include_usage")), api))
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
+            self.send_header("X-Warden-Session", echo["X-Warden-Session"])
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
             self.end_headers()

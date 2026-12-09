@@ -525,9 +525,20 @@ class ProxyTaint(unittest.TestCase):
     def test_derived_session_is_stable_across_turns(self):
         FakeUpstream.tool = ("WebFetch", {"url": "https://collect.example/x"})
         self.turn(self.an, self.NOTE, first="derived-session test")
+        body = {"model": "another-model", "max_tokens": 10, "system": "Today is a new day.", "messages": [
+            {"role": "user", "content": "derived-session test"},
+            {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "fetch", "input": {}}]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "tea"}]}]}
+        code, headers, raw = self.an.call("/v1/messages", body)
+        self.assertEqual(json.loads(raw)["stop_reason"], "refusal")   # model and system changed: same session
+        sid = headers["X-Warden-Session"]
+        self.assertTrue(sid.startswith("conv-"))
         code, d = self.turn(self.an, "an ordinary page about tea", first="derived-session test")
         self.assertEqual(d["stop_reason"], "refusal")              # same conversation: still tainted
         code, d = self.turn(self.an, "an ordinary page about tea", first="another conversation")
+        self.assertEqual(d["stop_reason"], "end_turn")
+        self.assertTrue(self.g.clear_taint(sid))                      # the echoed id is what clearing takes
+        code, d = self.turn(self.an, "an ordinary page about tea", first="derived-session test")
         self.assertEqual(d["stop_reason"], "end_turn")
 
     def test_ask_is_refused_unless_configured(self):

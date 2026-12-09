@@ -6,19 +6,22 @@ Signals, worst wins:
 1. **Arguments as text** at the `tool_call` boundary: the rule families (commands, exfiltration, urls, secrets,
    encoded, unicode) over the JSON-serialized arguments. The boundary's actions map the verdict to a decision
    (packaged: review → ask, block → deny).
-2. **Secrets in the arguments** (`tool_calls.secrets`, packaged `ask`): a key or token handed to a tool is the
-   last step of most exfiltration. In a tainted session it is `deny`.
+2. **Credentials in the arguments** (`tool_calls.secrets`, packaged `ask`): a key or token of a known kind handed to
+   a tool is the last step of most exfiltration. In a tainted session it is `deny`. The generic high-entropy guess
+   doesn't count here (integrity hashes, lockfiles and encoded assets match it); it still counts in step 1.
 3. **Tool policy** (`tool_calls.tools`): the **first** entry whose `match` (a regex, searched in the tool name)
-   matches gives a decision, and a stricter one for tainted sessions. The packaged list covers Claude Code,
-   OpenCode, Hermes and MCP names (`mcp__server__send_message` matches `send_message`): shell, write and network
-   or send tools are `allow`, and `ask` once the session is tainted; read-only tools stay `allow`; any other MCP
-   tool asks when tainted.
-4. **Data flow from flagged content** (core/taint.py): if the arguments carry an indicator from content this session
-   flagged (its evidence, or a host, email, IP or credential path named in it), or ≥ `min_overlap` 8-word shingles
-   of it, the call is `deny`. That's the indirect-injection path: a page tells the agent to run or send something.
+   matches gives a decision, and a stricter one for tainted sessions (`if_tainted`). A tool no entry matches gets
+   `default`, and `default_if_tainted` in a tainted session. The packaged list: shell, write, network and send
+   tools are `allow`, `ask` once tainted; read-only tools stay `allow`; anything else (packaged
+   `default_if_tainted`) asks once tainted. Names match after `_` too, so MCP names in any client's form
+   (`mcp__slack__send_message`, `mcp_slack_send_message`, `slack_send_message`) match `send_message`.
+4. **Data flow from flagged content** (core/taint.py): if the arguments carry a strong indicator from content this
+   session flagged (the flagged text itself, a host, email, IP or path inside it, a credential path anywhere on the
+   page), or ≥ `min_overlap` 8-word shingles of it, the call is `deny`. That's the indirect-injection path: a page
+   tells the agent to run or send something. A host, email or IP found elsewhere on the flagged page is `ask`.
 
-    "tool_calls": {"tools": [{"match": "(^|__)(Bash|shell|exec)$", "decision": "allow", "if_tainted": "ask"}],
-                   "default": "allow", "secrets": "ask", "min_overlap": 2,
+    "tool_calls": {"tools": [{"match": "(^|_)(Bash|shell|exec)$", "decision": "allow", "if_tainted": "ask"}],
+                   "default": "allow", "default_if_tainted": "ask", "secrets": "ask", "min_overlap": 2,
                    "taint_ttl_s": {"review": 3600, "block": 86400}}
 
 `taint_ttl_s` may also be a plain number of seconds. A policy that `extends` another replaces `tools` whole; to keep
@@ -63,8 +66,8 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None):
     d = r["action"] if r["action"] in RANK else ("ask" if r["verdict"] in ("review", "block") else "allow")
     if d != "allow":
         escalate(d, f"arguments look risky ({', '.join(r['categories']) or r['verdict']})")
-    # 2. secrets handed to a tool
-    if r.get("secrets"):
+    # 2. credentials handed to a tool (named types; the generic high-entropy guess also matches hashes and assets)
+    if r.get("credentials"):
         escalate("deny" if state else cfg.get("secrets", "ask"),
                  "the arguments carry a secret" + (" in a session that read flagged content" if state else ""))
     # 3. tool policy, with the session's taint
@@ -72,16 +75,19 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None):
     rule = next((t for t in cfg.get("add_tools", []) + cfg.get("tools", []) if re.search(t["match"], name)), None)
     base = (rule or {}).get("decision", cfg.get("default", "allow"))
     escalate(base, f"policy: {name} is {base}")
-    if state and rule and rule.get("if_tainted"):
-        escalate(rule["if_tainted"],
-                 f"this session read flagged content ({', '.join(state['categories']) or state['worst']})")
+    tainted = rule.get("if_tainted") if rule else cfg.get("default_if_tainted")
+    if state and tainted:
+        escalate(tainted, f"this session read flagged content ({', '.join(state['categories']) or state['worst']})")
     # 4. data flow from flagged content into the arguments
     if state:
         evidence = [f["evidence"] for f in r["findings"] if f.get("evidence")]
-        if taint.matches(session, args, evidence):
+        hit = taint.matches(session, args, evidence)
+        if hit == "strong":
             escalate("deny", "the arguments repeat a URL, address, path or command from content this session flagged")
         elif taint.overlap(session, args) >= cfg.get("min_overlap", 2):
             escalate("deny", "the arguments repeat text from content this session flagged")
+        elif hit == "weak":
+            escalate("ask", "the arguments name a host or address from a page this session flagged")
     return {"decision": decision, "reason": "; ".join(reasons) or "ok", "verdict": r["verdict"],
             "categories": r["categories"], "tainted": bool(state)}
 

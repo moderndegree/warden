@@ -14,16 +14,15 @@ Reply (`output` items):
 - results of tools the API runs itself (`mcp_call` output, code interpreter logs, file search results) are content.
 
 Session: `X-Warden-Session`, else the session of `previous_response_id` (remembered in memory for the last
-10,000 replies), else a hash of the model, the instructions and the first user message.
+10,000 replies), else a hash of the first user message.
 A reply warden can't read where it checks is refused (502), as in the other APIs.
 """
-import hashlib
 import json
 import time
 import uuid
 from collections import OrderedDict
 
-from .proxy import _json_or_text, _strings, _text_of
+from .proxy import _json_or_text, _strings, _text_of, conversation_id
 
 CLIENT_CALLS = {"function_call": ("name", "arguments"), "custom_tool_call": ("name", "input"),
                 "local_shell_call": (None, "action")}
@@ -59,17 +58,16 @@ class Responses:
         self.sessions = OrderedDict()                 # response id → session, for previous_response_id
 
     # ---- session ----------------------------------------------------------------------------------------------
-    def session(self, body, header_sid, principal):
-        sid = header_sid
+    def session(self, body, header_sid):
+        """X-Warden-Session, else the session of previous_response_id, else a hash of the first user message."""
         prev = body.get("previous_response_id")
-        if not sid and isinstance(prev, str) and prev in self.sessions:
-            return self.sessions[prev]                # already scoped to its principal
-        if not sid:
-            first = next((_text_of(i.get("content")) for i in _items(body)
-                          if _kind(i) == "message" and i.get("role") == "user"), "")
-            opening = ["responses", str(body.get("model", "")), str(body.get("instructions") or ""), first]
-            sid = "conv-" + hashlib.sha256(json.dumps(opening).encode("utf-8", "surrogatepass")).hexdigest()[:32]
-        return f"{principal}:{sid}" if principal else sid
+        if header_sid:
+            return header_sid
+        if isinstance(prev, str) and prev in self.sessions:
+            return self.sessions[prev]
+        first = next((_text_of(i.get("content")) for i in _items(body)
+                      if _kind(i) == "message" and i.get("role") == "user"), "")
+        return conversation_id("responses", first)
 
     def remember(self, resp, session):
         rid = resp.get("id")

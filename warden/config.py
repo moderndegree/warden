@@ -1,8 +1,9 @@
 """Config loading. Files are re-read on every call so edits apply without a restart.
 
-Lookup order: $WARDEN_CONFIG_DIR if it is set (it is then the only place looked at), else ~/.config/warden; then the
-packaged defaults (warden/defaults/). A set but empty $WARDEN_CONFIG_DIR never falls through to ~/.config/warden, so
-tests, CI and evals that point it elsewhere can't pick up a machine's own policy by accident.
+Lookup order: $WARDEN_CONFIG_DIR if it is set and non-empty (it is then the only place looked at), else
+~/.config/warden; then the packaged defaults (warden/defaults/). A $WARDEN_CONFIG_DIR naming a directory without a
+guard.json never falls through to ~/.config/warden, so tests, CI and evals that point it elsewhere can't pick up a
+machine's own policy by accident. An empty value counts as unset.
 """
 import json
 import os

@@ -1704,6 +1704,14 @@
             "deny"
           ]
         },
+        "default_if_tainted": {
+          "description": "decision for a tool that matches no entry, in a session that read flagged content",
+          "enum": [
+            "allow",
+            "ask",
+            "deny"
+          ]
+        },
         "min_overlap": {
           "type": "integer",
           "minimum": 1

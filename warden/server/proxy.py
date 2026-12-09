@@ -10,7 +10,8 @@ Anthropic-compatible (/v1/messages) APIs.
 - A blocked request never reaches the upstream: the client gets a normal-looking reply whose text is the
   boundary's blocked_message (OpenAI finish_reason "content_filter"; Anthropic stop_reason "refusal").
 - **Session:** the `X-Warden-Session` header names the conversation. Without it, the session is a hash of the
-  model and the conversation's first system and user messages, which clients resend on every turn. With auth on,
+  conversation's first user message, which clients resend on every turn. Every reply carries the session id in an
+  `X-Warden-Session` header, so a person can clear it (`warden taint clear`, `/v1/taint/clear`). With auth on,
   sessions are scoped to the caller. A tool result or document that is flagged taints the session, so later tool
   calls in the model's replies are judged with it (core/toolcall.py): a call that repeats a URL, address or
   command from the flagged content is denied.
@@ -121,6 +122,10 @@ def _document_text(block):
     return None
 
 
+def conversation_id(api, first_user_text):
+    return "conv-" + hashlib.sha256(json.dumps([api, first_user_text]).encode("utf-8", "surrogatepass")).hexdigest()[:32]
+
+
 def _header(headers, name):
     return next((v for k, v in headers.items() if k.lower() == name), None)
 
@@ -150,18 +155,18 @@ class Proxy:
             raise ValueError(f"proxy api_key_env {api_key_env} is not set")
 
     # ---- session ----------------------------------------------------------------------------------------------
-    def session(self, body, headers, principal=None, api=None):
-        """The conversation's taint session: X-Warden-Session, else a hash of what opens the conversation."""
+    def session(self, body, headers, api=None):
+        """The conversation's taint session id (before scoping to the caller): X-Warden-Session, else a hash of the
+        conversation's first user message, which clients resend on every turn. The model and system prompt are left
+        out: they can change mid-conversation (a model switch, a date in the system prompt), and taint must not."""
         sid = (_header(headers, SESSION_HEADER) or "").strip()[:MAX_SESSION]
         if api == "responses":
-            return self.responses.session(body, sid, principal)
+            return self.responses.session(body, sid)
         if not sid:
             msgs = [m for m in body.get("messages") or [] if isinstance(m, dict)]
-            first = lambda role: next((_text_of(m.get("content")) for m in msgs if m.get("role") in role), "")
-            opening = [self.flavor, str(body.get("model", "")), _text_of(body.get("system")),
-                       first(("system", "developer")), first(("user",))]
-            sid = "conv-" + hashlib.sha256(json.dumps(opening).encode("utf-8", "surrogatepass")).hexdigest()[:32]
-        return f"{principal}:{sid}" if principal else sid
+            first = next((_text_of(m.get("content")) for m in msgs if m.get("role") == "user"), "")
+            sid = conversation_id(self.flavor, first)
+        return sid
 
     # ---- checks -----------------------------------------------------------------------------------------------
     def _targets(self, body):
@@ -267,7 +272,8 @@ class Proxy:
                 "usage": {"input_tokens": 0, "output_tokens": 0}, "warden": statuses}
 
     def handle(self, body, headers, principal=None, api=None):
-        """Returns (status, response dict, stream: bool). `api="responses"`: the OpenAI Responses API."""
+        """Returns (status, response dict, stream: bool, session id). `api="responses"`: the OpenAI Responses API.
+        The session id is the caller's view (not scoped to the principal): what `/v1/taint/clear` takes."""
         rs = self.responses if api == "responses" else None
         if api == "responses" and rs is None:
             raise ProxyError(404, "the Responses API needs an openai-flavor proxy")
@@ -275,29 +281,30 @@ class Proxy:
             raise ProxyError(400, "messages must be an array")
         stream = bool(body.get("stream"))
         try:
-            session = self.session(body, headers, principal, api)
+            sid = self.session(body, headers, api)
             targets = rs.targets(body) if rs else self._targets(body)
         except ValueError as e:
             raise ProxyError(400, str(e)) from e
+        session = f"{principal}:{sid}" if principal else sid
         blocked, statuses = self._inbound(targets, session)
         if blocked:
             msg = blocked.get("blocked_message") or "Blocked by guardrail."
-            return 200, (rs.refusal if rs else self._refusal)(body, msg, statuses), stream
+            return 200, (rs.refusal if rs else self._refusal)(body, msg, statuses), stream, sid
         up = {k: v for k, v in body.items() if k not in ("stream", "stream_options")}
         code, resp = self._call(up, headers, self.responses_url if rs else None)
         if code != 200:
-            return code, resp, False
+            return code, resp, False, sid
         if not isinstance(resp, dict):
             raise _malformed("not an object")
         if rs:
             rs.reply(resp, rs.query(body), session, statuses, _malformed)
-            rs.remember(resp, session)
+            rs.remember(resp, sid)
         elif self.flavor == "openai":
             self._openai_reply(resp, self._query(body), session, statuses)
         else:
             self._anthropic_reply(resp, self._query(body), session, statuses)
         resp["warden"] = statuses
-        return 200, resp, stream
+        return 200, resp, stream, sid
 
     def _openai_reply(self, resp, query, session, statuses):
         choices = resp.get("choices")

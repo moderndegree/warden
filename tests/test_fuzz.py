@@ -126,7 +126,7 @@ class AgentPaths(unittest.TestCase):
             else:
                 body = {"model": "m", "messages": items}
             try:
-                code, out, stream = p.handle(body, {}, None, api)
+                code, out, stream, _sid = p.handle(body, {}, None, api)
                 json.dumps(out)
                 for chunk in p.sse(out, api=api) if stream and code == 200 else ():
                     self.assertIsInstance(chunk, bytes)

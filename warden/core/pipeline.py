@@ -88,7 +88,7 @@ def _events(text, boundary, policy, model, use_model, always_model, context):
     st = {"calls": 0, "ms": 0, "tokens": 0}
     findings, chunk_rows, gates = [], [], []
     res = {"warden": __version__, "boundary": boundary, "verdict": None, "action": None, "stopped_at": None,
-           "score": None, "categories": [], "secrets": False, "pii": False, "pii_any": False, "findings": [],
+           "score": None, "categories": [], "secrets": False, "credentials": False, "pii": False, "pii_any": False, "findings": [],
            "hidden_text": None, "redacted": None, "redactions": {}, "chunks": chunk_rows, "gates": gates,
            "degraded": False, "error": None, "model": st, "ms": None, "cached": False,
            "rules_verdict": None, "scores": {}, "policy": policy.ref, "blocked_message": None}

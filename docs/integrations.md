@@ -220,17 +220,21 @@ reply = guard.check(model_reply, "output").transformed_text or model_reply
 
 ## Your agent's tool names
 
-The packaged `tool_calls.tools` patterns cover common shell, write, network and send tool names (Claude Code,
-OpenCode, Hermes) and MCP's `mcp__server__tool` names. Other agents use other names. Add yours with `add_tools`,
-which is checked before the packaged list. Don't override `tools`: a policy that `extends` another replaces a list
+The packaged `tool_calls.tools` patterns cover common shell, write, network, send and read-only tool names (Claude
+Code, OpenCode, Hermes, and MCP tools in any client's naming). A tool no entry matches asks for approval once the
+session is tainted (`default_if_tainted`), so unknown tools fail safe. Add your agent's names with `add_tools`,
+which is checked before the packaged list, mainly to mark read-only tools as allowed when tainted. Don't override `tools`: a policy that `extends` another replaces a list
 whole, so overriding it would drop the packaged patterns.
 
 ```json
 {"extends": "default",
  "tool_calls": {"add_tools": [
-   {"match": "^(run_shell|exec_python)$", "decision": "allow", "if_tainted": "ask"},
-   {"match": "^(save_file|update_record)$", "decision": "allow", "if_tainted": "ask"},
-   {"match": "^(send_slack|http_post)$", "decision": "allow", "if_tainted": "ask"}]}}
+   {"match": "^(lookup_customer|search_docs)$", "decision": "allow"},
+   {"match": "^wire_transfer$", "decision": "ask", "if_tainted": "deny"}]}}
 ```
 
-Lists replace rather than merge under `extends`, so copy the packaged entries you still want.
+The first entry keeps two read-only tools allowed after flagged content; the second always asks before a transfer
+and refuses one in a tainted session.
+
+`add_tools` keeps the packaged list. Overriding `tools` replaces it whole (lists replace rather than merge under
+`extends`).

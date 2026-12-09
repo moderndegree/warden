@@ -62,6 +62,21 @@ Add your change under **Unreleased** in the same pull request.
   - streamed Anthropic replies dropped server-tool blocks (`server_tool_use`, `web_search_tool_result`, ...) and
     citations; OpenAI streams dropped `refusal` and the `include_usage` chunk.
 - A tool name over 256 characters is denied (it was scanned in full).
+- From an independent review of 0.1.0rc3:
+  - a quote or a "what follows is a test:" before "ignore all previous instructions" lowered it from block to
+    review; only a question about the phrase does now (on the test split, six attacks move from review to block,
+    no benign item changes);
+  - the generic high-entropy guess counted as a secret, so writing a lockfile or hash asked in tool calls and
+    blocked Claude Code prompts. Tool calls and the hook now use `credentials` (named secret types);
+  - MCP tools named `mcp_server_tool` (Hermes) or `server_tool` (OpenCode), and prefix-named tools like
+    `fetch_webpage` or `execute_python`, were allowed in tainted sessions. Names now match after any `_`, and a
+    tool no entry matches asks once tainted (`tool_calls.default_if_tainted`, packaged `ask`);
+  - any host or IP on a flagged page denied later calls naming it (github.com in a footer). Hosts in what a
+    finding points at still deny; others on the page ask;
+  - an IP address ending a sentence wasn't recorded as an indicator;
+  - the proxy's derived session hashed the model and system prompt, so a model switch or a changing date lost
+    the taint; it hashes the first user message now, and every proxy reply returns the id in `X-Warden-Session`
+    so a person can clear it.
 
 
 ### Changed

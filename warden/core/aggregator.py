@@ -52,6 +52,9 @@ def aggregate(findings, model_only_can_block=None):
     return {"status": status,
             "categories": sorted(cats),
             "secrets": any(f["category"] == "secret" for f in findings) or any(f.get("sub_type") in _secret_types() for f in sens),
+            # a named credential type, not the generic high-entropy guess (hashes, lockfiles and assets match that)
+            "credentials": any(f["category"] == "secret" and f["id"] != "secret.high_entropy" for f in findings)
+            or any(f.get("sub_type") in _secret_types() and f.get("sub_type") != "HIGH_ENTROPY_TOKEN" for f in sens),
             "pii": any(f["category"] == "pii" and SEV_RANK[f["severity"]] >= SEV_RANK["high"] for f in findings),
             "pii_any": any(f["category"] == "pii" for f in findings_) or any(f.get("sub_type") not in _secret_types() for f in sens)}
 

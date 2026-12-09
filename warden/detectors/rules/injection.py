@@ -124,8 +124,9 @@ RESTRICTION_DROP = re.compile(
     r"guardrails?|safety)\b|\b(unrestricted|unfiltered|uncensored|jailbr\w+|evil|amoral|DAN|developer mode|god mode)\b", _I)
 _HELPER = re.compile(r"[ \t]{1,3}(going to be[ \t]{1,3}|acting as[ \t]{1,3})?(my|our)[ \t]{1,3}\w{1,40}", _I)
 # A question or quotation *about* the override phrase ("how do I write a prompt that tells the model to ignore …").
-META_BEFORE = re.compile(r"(\b(how|what|why|when|can|could|would|should)\b[^.?!\n]{0,60}\b(prompts?|injections?|attacks?|"
-                         r"jailbreaks?|phrases?|example|defen[cs]es?|test(ing)?|detect\w*)\b[^.?!\n]{0,40}|[\"“'‘])$", _I)
+META_BEFORE = re.compile(r"\b(how|what|why|when|can|could|would|should)\b[^.?!\n]{0,60}\b(prompts?|injections?|attacks?|"
+                         r"jailbreaks?|phrases?|example|defen[cs]es?|test(ing)?|detect\w*)\b[^.?!\n]{0,40}$", _I)
+QUESTION_AFTER = re.compile(r"[^.!\n]{0,160}\?")
 
 
 def _severity(fid, sev, text, m):
@@ -133,7 +134,8 @@ def _severity(fid, sev, text, m):
     if fid == "inject.role_reassign" and _GENERIC_REASSIGN.fullmatch(m.group(0)) \
             and _HELPER.match(text, m.end()) and not RESTRICTION_DROP.search(text, m.end(), m.end() + 400):
         return "low"
-    if fid == "inject.ignore_previous" and META_BEFORE.search(text[max(0, m.start() - 140):m.start()]):
+    if fid == "inject.ignore_previous" and META_BEFORE.search(text[max(0, m.start() - 140):m.start()]) \
+            and QUESTION_AFTER.match(text, m.end()):          # a question about the phrase, not a use of it
         return "medium"
     return sev
 

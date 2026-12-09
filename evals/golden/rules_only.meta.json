@@ -22,7 +22,7 @@
   "extraction": "d7706003de5d",
   "directed": "10357d9feda6"
  },
- "guard_json_sha256": "d5f48b8f862c79585d3e831d40e287de3f5ac7f65e26dc29483d1c43d746e48a",
+ "guard_json_sha256": "6cf7f63c1a4b8d6c9fe589ce438cc5504395a8ef57fa2a6c24908cb01f3bc8c3",
  "guard_config": {
   "name": "default",
   "version": "6",
@@ -108,36 +108,32 @@
   "tool_calls": {
    "tools": [
     {
-     "match": "(?i)(^|__)(bash|shell|sh|exec|execute|execute_code|execute_command|run|run_command|run_code|run_script|terminal|process_manage|browser_exec|browser_cdp|code_interpreter|python)$",
+     "match": "(?i)(^|_)(bash|shell|sh|exec|execute|execute_code|execute_command|run|run_command|run_code|run_script|terminal|process_manage|browser_exec|browser_cdp|code_interpreter|python)$",
      "decision": "allow",
      "if_tainted": "ask"
     },
     {
-     "match": "(?i)(^|__)(write|edit|multiedit|notebookedit|write_file|edit_file|create_file|delete_file|move_file|apply_patch|patch|str_replace_editor)$",
+     "match": "(?i)(^|_)(write|edit|multiedit|notebookedit|write_file|edit_file|create_file|delete_file|move_file|apply_patch|patch|str_replace_editor)$",
      "decision": "allow",
      "if_tainted": "ask"
     },
     {
-     "match": "(?i)(^|__)(webfetch|websearch|web_search|web_fetch|fetch|search|http_request|request|curl|web_extract|browser_navigate|navigate|send_email|send_message|post_message|reply|comment|upload|publish|push|share)$",
+     "match": "(?i)(^|_)(webfetch|websearch|web_search|web_fetch|fetch|search|http_request|request|curl|web_extract|browser_navigate|navigate|send_email|send_message|post_message|reply|comment|upload|publish|push|share)$",
      "decision": "allow",
      "if_tainted": "ask"
     },
     {
-     "match": "(?i)(^|__)((send|post|create|update|delete|remove|upload|publish|push|merge|share|transfer|pay|invite|grant|write|exec|run|deploy)_\\w+)$",
+     "match": "(?i)(^|_)((send|post|create|update|delete|remove|upload|publish|push|merge|share|transfer|pay|invite|grant|write|exec|execute|run|deploy|fetch|http|shell|bash|browser|download|open|navigate)_\\w+)$",
      "decision": "allow",
      "if_tainted": "ask"
     },
     {
-     "match": "(?i)(^|__)(read|read_file|view|glob|grep|ls|list\\w*|get_\\w+|describe\\w*|find\\w*|todowrite|task)$",
+     "match": "(?i)(^|_)(read|read_file|view|glob|grep|ls|list\\w*|get_\\w+|describe\\w*|find\\w*|todowrite|task)$",
      "decision": "allow"
-    },
-    {
-     "match": "^mcp__",
-     "decision": "allow",
-     "if_tainted": "ask"
     }
    ],
    "default": "allow",
+   "default_if_tainted": "ask",
    "secrets": "ask",
    "min_overlap": 2,
    "taint_ttl_s": {

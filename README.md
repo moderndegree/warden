@@ -280,8 +280,8 @@ project's plugin API and may lag behind it. Fixes are welcome; see [CONTRIBUTING
 
 **Tool calls and session taint.** When a session reads content that gets flagged, warden records it (`tool_calls`
 in the policy):
-- **Approval.** Shell, write, network and send tools, and any MCP tool not known to be read-only, need approval
-  until the taint expires: 1 hour after the last flagged read for review, 24 hours for block.
+- **Approval.** Every tool not known to be read-only (shell, write, network, send, MCP and unknown tools) needs
+  approval until the taint expires: 1 hour after the last flagged read for review, 24 hours for block.
 - **Denial.** A tool call is denied when its arguments repeat a URL host, email address, IP, credential path or
   command from the flagged content, or a long passage of it.
 - **Secrets.** A tool call whose arguments carry a secret needs approval, and is denied in a tainted session.

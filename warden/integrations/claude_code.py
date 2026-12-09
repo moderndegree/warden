@@ -55,7 +55,7 @@ def decide(event, guard=None):
         r = guard.result(event.get("prompt") or "", "prompt")
         if r["verdict"] == "block":
             return {"decision": "block", "reason": r.get("blocked_message") or f"warden blocked this prompt ({_why(r)})"}
-        if r.get("secrets"):
+        if r.get("credentials"):
             return {"decision": "block", "reason": "warden: this prompt contains a secret (an API key, token or "
                                                    "password), which would be sent to the model unmasked. Remove it "
                                                    "and send the prompt again."}
