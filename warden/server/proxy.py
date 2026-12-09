@@ -72,6 +72,7 @@ class Proxy:
         self.guard, self.flavor, self.timeout = guard, flavor, timeout
         base = upstream.rstrip("/")
         self.url = base + ("/chat/completions" if flavor == "openai" else "/messages")
+        self.models_url = base + "/models"           # model discovery passes through unchecked: no user text
         self.key = os.environ.get(api_key_env, "") if api_key_env else ""
         if api_key_env and not self.key:
             raise ValueError(f"proxy api_key_env {api_key_env} is not set")
@@ -117,8 +118,12 @@ class Proxy:
         return None
 
     # ---- upstream ---------------------------------------------------------------------------------------------
-    def _call(self, body, headers):
-        h = {"Content-Type": "application/json"}
+    def models(self, headers):
+        """GET /v1/models from the upstream, so clients that list models first (Open WebUI, Nod, ...) can connect."""
+        return self._call(None, headers, self.models_url)
+
+    def _call(self, body, headers, url=None):
+        h = {"Content-Type": "application/json"} if body is not None else {}
         for k, v in headers.items():
             if k.lower() in FORWARD:
                 h[k] = v
@@ -131,7 +136,7 @@ class Proxy:
             else:
                 h["x-api-key"] = self.key
         try:
-            return net.request_json(self.url, body, h, self.timeout)
+            return net.request_json(url or self.url, body, h, self.timeout)
         except urllib.error.HTTPError as e:      # the upstream's own error (or a redirect, which isn't followed)
             if 300 <= e.code < 400:
                 raise ProxyError(502, f"upstream redirected ({e.code}); redirects aren't followed") from e

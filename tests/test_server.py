@@ -301,6 +301,16 @@ class FakeUpstream(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_GET(self):
+        FakeUpstream.seen.append((self.path, dict(self.headers), None))
+        data = json.dumps({"object": "list", "data": [{"id": "m1", "object": "model"}]}).encode() \
+            if self.path.endswith("/models") else b"{}"
+        self.send_response(200 if self.path.endswith("/models") else 404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeUpstream.seen.append((self.path, dict(self.headers), body))
@@ -336,6 +346,16 @@ class ProxyTest(unittest.TestCase):
         g = Guard(config.load("guard.json"))
         cls.oa = Server(make_handler(g, proxy=Proxy(g, cls.up_url, "openai")))
         cls.an = Server(make_handler(g, proxy=Proxy(g, cls.up_url, "anthropic")))
+
+    def test_models_pass_through(self):
+        FakeUpstream.seen.clear()
+        code, out = js(self.oa.call("/v1/models", headers={"Authorization": "Bearer upstream-key"}))
+        self.assertEqual((code, out["data"][0]["id"]), (200, "m1"))
+        path, headers, _ = FakeUpstream.seen[-1]
+        self.assertEqual((path, headers.get("Authorization")), ("/v1/models", "Bearer upstream-key"))
+        bare = Server(make_handler(Guard(config.load("guard.json"))))      # no proxy configured
+        self.addCleanup(bare.close)
+        self.assertEqual(bare.call("/v1/models")[0], 404)
 
     @classmethod
     def tearDownClass(cls):

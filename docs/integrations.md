@@ -107,6 +107,29 @@ The outlet runs after a streamed reply has been shown, so it fixes the saved rep
 what later turns send to the model), not what already streamed. To check replies before anyone sees them, put
 `warden serve --proxy URL` between Open WebUI and the model instead; it buffers the stream.
 
+## Nod (n8n labs)
+
+[Nod](https://nod.n8n.io/) is n8n labs' open-source personal agent. It has no hook or plugin API, so warden sits in
+its model connection: `warden serve --proxy` checks every prompt, the tool results Nod sends back to the model, the
+model's tool calls (a denied call replaces the reply) and the reply itself. Nod calls an OpenAI-compatible server's
+`/chat/completions` and lists its models with `GET /models`, both of which the proxy serves.
+
+1. Run warden as a proxy in front of the model server Nod should use, and allow that upstream in the policy
+   (`network.allow`; loopback needs no entry):
+
+   ```sh
+   warden serve --proxy http://127.0.0.1:11434/v1            # Ollama, LM Studio, vLLM, llama.cpp, ...
+   warden serve --proxy https://api.example.com/v1 --proxy-key-env UPSTREAM_KEY    # a hosted API
+   ```
+
+2. In Nod: **Settings → Models → Add connection → OpenAI-compatible**, server address `http://127.0.0.1:8750/v1`.
+   A key entered there is forwarded to the upstream (unless warden holds it with `--proxy-key-env`). A self-hosted
+   Nod server takes the same from `.env`: `LLM_PROVIDER=compatible` and
+   `OPENAI_COMPATIBLE_BASE_URL=http://127.0.0.1:8750/v1`.
+
+Replies are buffered while warden checks them. Nod's app connections (Gmail, Slack and others through its connection
+service) return results into the conversation, so they reach warden as tool results on the next model call.
+
 ## n8n
 
 Import [`examples/n8n/warden-guard.json`](../examples/n8n/warden-guard.json) (Workflows → Import from File). It
@@ -139,8 +162,9 @@ with `warden_guardrail.py` next to the config: `from warden.integrations.litellm
 
 ## Any OpenAI- or Anthropic-compatible client
 
-`warden serve --proxy https://api.example.com` serves `/v1/chat/completions` and `/v1/messages`. Point the client's
-base URL at warden. The proxy checks the prompt, tool results, the model's tool calls and the reply. Streaming is
+`warden serve --proxy https://api.example.com/v1` serves `/v1/chat/completions` or `/v1/messages`
+(`--proxy-flavor anthropic`), and passes `GET /v1/models` through for clients that list models first. Point the
+client's base URL at warden. The proxy checks the prompt, tool results, the model's tool calls and the reply. Streaming is
 buffered.
 
 ## Strands Agents

@@ -319,6 +319,20 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 up = None if b is None else bool(b.health())
                 return self._send(200 if up is not False else 503,
                                   {"ok": up is not False, "policy": guard.policy.ref, "model_up": up})
+            if path == "/v1/models":
+                if not self._auth(True):
+                    if self._limited():
+                        return
+                    return self._send(401, {"error": "unauthorized"})
+                if self._limited():
+                    return
+                if proxy is None:
+                    return self._send(404, {"error": "proxy not configured"})
+                try:
+                    code, resp = proxy.models(dict(self.headers.items()))
+                except ProxyError as e:
+                    return self._send(e.code, {"error": {"message": e.message}})
+                return self._send(code, resp)
             return self._send(404, {"error": "not found"})
 
         def do_POST(self):

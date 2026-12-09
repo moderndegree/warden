@@ -18,6 +18,9 @@ Add your change under **Unreleased** in the same pull request.
 - `docs/integrations.md`: setup for Hermes, OpenCode, Claude Code, Open WebUI, n8n, LiteLLM, Strands, MCP and your
   own code. `examples/n8n/warden-guard.json`: an importable n8n workflow.
 
+- Proxy: `GET /v1/models` passes through to the upstream, so clients that list models first (Nod, Open WebUI)
+  can connect. Integration guide: Nod.
+
 ### Changed
 - OpenCode plugin: a tool call warden would hold for approval is now stopped, with a message telling the model to
   ask the user (it was let through). Output from built-in local tools is checked with rules only.

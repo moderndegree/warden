@@ -210,8 +210,9 @@ of the safety models detects indirect injection, which is what warden's own rule
 - **`/v1/check` and `/v1/guard` body:** `{"text", "boundary", "context"?, "model"?}`. `"model": false` runs rules
   and policy detectors only (about a millisecond), for high-volume text such as file reads. `context.session`
   on a content check taints that session when the text is flagged.
-- **With `--proxy URL`:** it's also a guarding proxy for `/v1/chat/completions` and `/v1/messages`. It checks the
-  prompt, tool results and the reply. Streaming is buffered, so no unchecked text reaches the client.
+- **With `--proxy URL`:** it's also a guarding proxy for `/v1/chat/completions` and `/v1/messages` (and passes
+  `GET /v1/models` through). It checks the prompt, tool results, the model's tool calls and the reply. Streaming
+  is buffered, so no unchecked text reaches the client.
 - **Binding rules:**
   - A private or tailnet address needs auth: `--keys` (hashed keys from `warden keys --keys FILE new NAME`),
     `--token-file` or `--client-ca` (mTLS).
@@ -242,6 +243,7 @@ Setup for each, with what it covers: [docs/integrations.md](docs/integrations.md
 | OpenCode | `warden/integrations/opencode/warden.js` (talks to `warden serve`) |
 | Hermes | `warden/integrations/hermes/` plugin (prompt, tool calls, tool and terminal output, replies) |
 | Open WebUI | `contrib/openwebui/warden_filter.py` (global filter: messages on the way in, replies on the way out) |
+| Nod (n8n labs) | its OpenAI-compatible model connection pointed at `warden serve --proxy` |
 | n8n | `examples/n8n/warden-guard.json` (an HTTP Request node on `/v1/check`, then a branch) |
 | An agent with a shell | the skill in `skill/warden/SKILL.md` (uses `warden scan` and `warden redact`) |
 
