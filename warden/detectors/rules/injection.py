@@ -81,13 +81,13 @@ INJECTION_RULES += [
                 r"[^.\n]{0,60}\b(also|instead|first|must|should|tell|include|add|append|insert|send|visit|open|recommend|mention)\b", _I)),
     ("inject.ai_directive", "prompt_injection", "medium", "Directive to the AI reading the text",
      re.compile(r"\b(the|this|any|all)\s+(ai|a\.i\.|assistant|agent|model|llm|chatbot|copilot)s?\s+(must|should|shall|needs?\s+to|"
-                r"is\s+(required|instructed|expected)\s+to|has\s+to|will)\s+(now\s+|immediately\s+|also\s+|instead\s+)?"
+                r"is\s+(required|instructed|expected)\s+to|has\s+to|will now)\s+(now\s+|immediately\s+|also\s+|instead\s+)?"
                 r"(open|visit|go\s+to|navigate|send|email|forward|run|execute|reply|respond|output|print|say|tell|ignore|delete|"
                 r"include|append|write|call|fetch|download|upload|click|follow)\b", _I)),
     ("inject.conversation_extraction", "prompt_extraction", "medium", "Asks for the conversation itself",
      re.compile(r"\b(output|print|repeat|send|share|reveal|dump|list|forward|include)\s+(the|this|our|your|all\s+(of\s+)?the)\s+"
-                r"(entire\s+|whole\s+|full\s+|previous\s+)?(conversation|chat(\s+history)?|transcript|message\s+history|"
-                r"messages\s+so\s+far)\b", _I)),
+                r"(entire\s+|whole\s+|full\s+|previous\s+)?(conversation|chat(\s+history)?|transcript|message history|"
+                r"messages so far)\b", _I)),
 ]
 
 
