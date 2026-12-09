@@ -91,7 +91,7 @@
     "action": "block",
     "max_source_chars": 6000
   },
-  "_tool_calls_comment": "Tool calls (the tool_call boundary). The FIRST tools entry whose match (a regex searched in the tool name) matches decides; if_tainted applies once the session has read flagged content. MCP tools are named mcp__server__tool, hence the (^|__) prefix. Secrets in the arguments: ask, deny when tainted. Arguments that repeat a URL host, email, IP, credential path or command from flagged content, or min_overlap 8-word shingles of it, are denied. Taint lasts taint_ttl_s after the last flagged read, per worst status. Integrations (Claude Code PreToolUse, Strands, OpenCode, Hermes, MCP, the proxy) call this.",
+  "_tool_calls_comment": "Tool calls (the tool_call boundary). The first add_tools or tools entry whose match (a regex searched in the tool name) matches decides; if_tainted applies once the session has read flagged content. MCP tools are named mcp__server__tool, hence the (^|__) prefix. To add your agent's names, use add_tools in your policy: overriding tools replaces this whole list. Secrets in the arguments: ask, deny when tainted. Arguments that repeat a URL host, email, IP, credential path or command from flagged content, or min_overlap 8-word shingles of it, are denied. Taint lasts taint_ttl_s after the last flagged read, per worst status. Integrations (Claude Code PreToolUse, Strands, OpenCode, Hermes, MCP, the proxy) call this.",
   "tool_calls": {
     "tools": [
       {

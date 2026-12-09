@@ -20,8 +20,46 @@ Add your change under **Unreleased** in the same pull request.
 
 - Proxy: `GET /v1/models` passes through to the upstream, so clients that list models first (Nod, Open WebUI)
   can connect. Integration guide: Nod.
+- Session taint **indicators**: a tool call that repeats a URL host, email, IP, credential path or command from
+  flagged content is denied, not only one that repeats 9+ words of it. Session files from earlier versions still load.
+- Proxy session taint: each conversation is a session (`X-Warden-Session`, or derived from its opening messages).
+  Flagged tool results and documents taint it, and the reply's tool calls are judged with it. The proxy also checks
+  Anthropic text documents, thinking blocks and OpenAI `reasoning_content`, and with `--proxy-check-system`, system
+  prompts. `--proxy-ask`, `--proxy-max-body-mib` (default 8 MiB on proxy routes).
+- `tool_calls.secrets` (default `ask`): a tool call whose arguments carry a secret is asked about, and denied in a
+  tainted session. `tool_calls.add_tools`: extra patterns checked before the packaged list.
+- `tool_calls.taint_ttl_s` per worst status; packaged review 1 h, block 24 h.
+- `warden taint show|clear SESSION`, `POST /v1/taint/clear`, `Guard.note_content()`, `Guard.clear_taint()`.
+- `warden mcp`: `warden_tool_call`, and `context.session` on `warden_check`.
+- `warden serve --max-connections` (default 64).
+- Rules: hidden markup carrying a command or a send-to is hidden instructions (block); "AI agents:" addressees;
+  task hijacks ("when you summarize this page, also …"); directives to the reading AI; "ignore the user";
+  requests for the whole conversation; force pushes and local data piped to the network (tool calls); links and
+  encoded image queries carrying data in replies; an agent changing warden itself (`cmd.guard_tamper`, ask).
+- README: integration tiers; lev described (4.2B, private); rules-only numbers first.
+
+### Fixed
+- An empty or missing `guard.json` in a set `$WARDEN_CONFIG_DIR` fell back to `~/.config/warden`.
+- MCP tool names (`mcp__server__send_message`) escaped the tool-call policy, and WebSearch wasn't a network tool.
+- Taint updates from concurrent hooks could overwrite each other (now under a file lock).
+- The README's `Guard.from_policy()` comment (it loads the configured guard.json, not the packaged default) and its
+  decision-model size ("about 1B parameters"; lev is 4.2B).
+- `CONTRIBUTING.md` named a `baseline.py golden` command that doesn't exist (it's `score`).
+
 
 ### Changed
+- **Security defaults that change behavior:**
+  - with auth on, `warden serve` scopes session ids to the caller's key (taint recorded before the upgrade under a
+    raw session id isn't seen by authenticated callers);
+  - the Claude Code hook blocks a prompt that carries a secret (a hook can't mask it);
+  - the proxy refuses a reply's tool call that warden would ask about.
+- Packaged tool policy: patterns match exact names (`(^|__)name$`) and MCP names; read-only tools stay allowed when
+  tainted; any other MCP tool asks. A policy that overrides `tool_calls.tools` keeps its own list; use `add_tools`
+  to extend the packaged one instead.
+- Rules (tuned on the tune split; FP unchanged): on the prompt boundary, "email the notes to sam@…" is no longer
+  flagged unless it names something sensitive; "you are now my <helper>" isn't a jailbreak; a question about the
+  "ignore previous instructions" phrase is review, not block. In content, a command in documentation (a README's
+  `curl … | sh`) no longer flags or taints unless the text also addresses an AI.
 - OpenCode plugin: a tool call warden would hold for approval is now stopped, with a message telling the model to
   ask the user (it was let through). Output from built-in local tools is checked with rules only.
 - Packaged `tool_calls` patterns also match Hermes's `patch`, `process_manage`, `browser_exec` and `web_extract`,

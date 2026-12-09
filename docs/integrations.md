@@ -11,10 +11,17 @@ can see what is checked and what isn't. The API facts behind each integration ar
 | `tool_call` | a tool call before it runs | allow, ask the user, or deny |
 | `output` | the model's reply | mask secrets and personal data, or withhold |
 
-**Session taint.** Once a session has read flagged content, the `tool_calls` policy makes shell, write and send tools
-ask first. Integrations that see both tool results and tool calls (Hermes, OpenCode, Claude Code, Strands) get this.
+**Session taint.** Once a session has read flagged content, the `tool_calls` policy makes shell, write, network and
+send tools ask first, and denies a call that repeats a host, address, path or command from the flagged content.
+Integrations that see both tool results and tool calls get this: the proxy, `warden mcp` (when the agent passes a
+session), Hermes, OpenCode, Claude Code and Strands. A person clears a session with `warden taint clear SESSION`.
 If your agent's tool names aren't covered by the packaged `tool_calls.tools` patterns, add them in your policy (see
 [Your agent's tool names](#your-agents-tool-names)).
+
+**Tiers.** `warden serve` (with the proxy), `warden mcp` and the Python API are **tier 1**: maintained with the
+project, tested end to end in CI, never shipped broken. The agent-specific sections below (Hermes, OpenCode, Claude
+Code, Open WebUI, Nod, n8n, LiteLLM, Strands) are **community** integrations: best-effort, since each follows
+another project's plugin API.
 
 ## Two ways to connect
 
@@ -164,8 +171,13 @@ with `warden_guardrail.py` next to the config: `from warden.integrations.litellm
 
 `warden serve --proxy https://api.example.com/v1` serves `/v1/chat/completions` or `/v1/messages`
 (`--proxy-flavor anthropic`), and passes `GET /v1/models` through for clients that list models first. Point the
-client's base URL at warden. The proxy checks the prompt, tool results, the model's tool calls and the reply. Streaming is
-buffered.
+client's base URL at warden. The proxy checks the prompt, tool results and text documents, the reply (and its
+reasoning or thinking text) and the model's tool calls. Streaming is buffered.
+
+Each conversation is a taint session. Send `X-Warden-Session: <conversation id>` if the client can, or the proxy
+derives one from the model and the opening messages. Tool calls in a reply that warden would *ask* about are refused
+(`--proxy-ask allow` passes them, marked in the reply's `warden` statuses). Add `--proxy-check-system` when the
+application puts retrieved text in the system prompt.
 
 ## Strands Agents
 
@@ -177,8 +189,14 @@ agent = Agent(hooks=[WardenHooks()])
 
 ## MCP clients
 
-`warden mcp` is a stdio MCP server with a `warden_check` tool. The model decides when to call it, so treat it as an
-aid, not enforcement; use a hook or the proxy for enforcement.
+`warden mcp` is a stdio MCP server with two tools:
+- `warden_check {text, boundary, context}`: pass `context.session` on content checks, so flagged content taints the
+  session;
+- `warden_tool_call {tool, input, session}`: allow / ask / deny for a call the agent is about to make, with that
+  session's taint.
+
+The model decides when to call them, so treat them as an aid, not enforcement; use a hook or the proxy for
+enforcement. There is no tool to clear taint, on purpose: a page could tell the agent to call it.
 
 ## Your own Python agent
 
@@ -192,9 +210,7 @@ if v.status == "block":
 
 page = fetch(url)
 res = guard.result(page, "content")
-if res["verdict"] != "allow":
-    from warden.core.toolcall import note_content
-    note_content(res, page, session_id)              # taint the session
+guard.note_content(res, page, session_id)            # a flagged page taints the session
 
 d = guard.tool_call("bash", {"command": cmd}, session=session_id)    # allow / ask / deny
 
@@ -203,12 +219,14 @@ reply = guard.check(model_reply, "output").transformed_text or model_reply
 
 ## Your agent's tool names
 
-The packaged `tool_calls.tools` patterns cover common shell, write and network tool names (Claude Code, OpenCode,
-Hermes). Other agents use other names. Extend the policy so they are matched:
+The packaged `tool_calls.tools` patterns cover common shell, write, network and send tool names (Claude Code,
+OpenCode, Hermes) and MCP's `mcp__server__tool` names. Other agents use other names. Add yours with `add_tools`,
+which is checked before the packaged list. Don't override `tools`: a policy that `extends` another replaces a list
+whole, so overriding it would drop the packaged patterns.
 
 ```json
 {"extends": "default",
- "tool_calls": {"tools": [
+ "tool_calls": {"add_tools": [
    {"match": "^(run_shell|exec_python)$", "decision": "allow", "if_tainted": "ask"},
    {"match": "^(save_file|update_record)$", "decision": "allow", "if_tainted": "ask"},
    {"match": "^(send_slack|http_post)$", "decision": "allow", "if_tainted": "ask"}]}}

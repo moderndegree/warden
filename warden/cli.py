@@ -293,7 +293,7 @@ def main(argv=None):
     text_args(p)
     p.set_defaults(fn=cmd_audit)
 
-    p = sub.add_parser("mcp", help="MCP server on stdio with a warden_check tool")
+    p = sub.add_parser("mcp", help="MCP server on stdio with warden_check and warden_tool_call tools")
     p.set_defaults(fn=cmd_mcp)
 
     p = sub.add_parser("policy", help="validate, test, or import policies")

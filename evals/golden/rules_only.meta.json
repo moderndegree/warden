@@ -1,6 +1,6 @@
 {
  "created": "2026-12-09",
- "warden": "0.1.0rc2",
+ "warden": "0.1.0rc3",
  "items": 3849,
  "decision_model": {
   "backend": "rules_only",
@@ -22,7 +22,7 @@
   "extraction": "d7706003de5d",
   "directed": "10357d9feda6"
  },
- "guard_json_sha256": "5c73b589a2720733df85384964499d8ed4a96a3c90c18fea5a484dffe4160d8a",
+ "guard_json_sha256": "d5f48b8f862c79585d3e831d40e287de3f5ac7f65e26dc29483d1c43d746e48a",
  "guard_config": {
   "name": "default",
   "version": "6",

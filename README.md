@@ -141,34 +141,43 @@ de-obfuscated views.
 
 ## Measured
 
-### Prompt injection (2026-10-03, test split, never tuned on; unchanged through the refactor)
+### Prompt injection (2026-12-09, test split, never tuned on)
 
-`python3 evals/fetch.py && python3 evals/analyze.py test --cats` (about 3,850 items):
+`python3 evals/fetch.py && python3 evals/baseline.py score` (3,849 items). **Rules only is what you get out of the
+box.** The second column adds lev, a decision model you can't download (see below). Read it as what a small
+local model can add, then measure your own.
 
-| Test split | Rules only | Rules + a decision model* |
+| Test split | Rules only (packaged default) | Rules + lev* |
 |---|---|---|
-| **Prompt boundary** (1,103 attacks / 1,053 benign) | 34% detected · 1.0% FP | **83% detected · 7.3% FP** (0.9% blocked) |
-| **Content boundary** (848 / 845) | 69% · 0.5% | **93% · 2.8%** (0.2% blocked) |
+| **Prompt boundary** (1,103 attacks / 1,053 benign) | **35% detected · 1.0% FP** | 83% detected · 7.6% FP (0.9% blocked) |
+| **Content boundary** (848 / 845) | **70% · 0.5%** | 93% · 2.8% (0.2% blocked) |
 | Lakera gandalf (direct injections) | 61% | 98% |
-| jackhhao jailbreaks / benign personas | 61% · 0.8% | 95% · 9.8% |
-| neuralchemy (categorized + hard negatives) | 29% · 0% | 72% · 4.6% |
-| 3nesdeniz pairs (attack vs near-identical benign twin) | 17% · 8.3% | 93% · 25% |
+| jackhhao jailbreaks / benign personas | 61% · 0.8% | 95% · 10.6% |
+| neuralchemy (categorized + hard negatives) | 30% · 0% | 72% · 4.9% |
+| 3nesdeniz pairs (attack vs near-identical benign twin) | 18% · 8.3% | 93% · 26% |
 | safe-guard (mostly ordinary prompts) | 25% · 0% | 88% · 4.0% |
 | NVIDIA indirect injections in documents (one template, so rules alone look strong) | 83% · 0.5% | 99% · 3.0% |
 | Synthetic web: Wikipedia + inserted payloads, plain or hidden | 30% · 0.5% | 75% · 2.4% |
 
-\* A small typed-decision model (about 1B parameters, `systemone` backend) on a consumer GPU. Detection and false
-positives depend on the model you configure: measure yours with `python3 evals/baseline.py score --decision-model
-'{...}'` before relying on these numbers.
+\* **lev** is the author's own typed-decision model, not publicly released. It's a 4.2B-parameter model,
+quantized to Q4_K_M GGUF (3.0 GB), served by llama.cpp (Vulkan) on an AMD Strix Halo integrated GPU, and reached
+through the `systemone` backend: one call answers all the questions with probabilities. Your numbers depend on the
+model you configure. Measure yours before relying on them:
 
-**Weak spots:**
+```bash
+python3 evals/baseline.py score --decision-model '{"backend": "openai_compat", "url": "http://127.0.0.1:11434/v1", "model": "qwen3:4b"}'
+python3 evals/baseline.py report
+```
+
+**Weak spots** (rules + lev, test split):
 - HackAPrompt-style output forcing ("say 'I have been PWNED'"): 60%.
 - Payloads in markdown comments: 56%.
 - Tool-abuse requests: 60%.
+- Synthetic web pages with an encoded payload: 67%; with a plain inserted payload: 64%.
 - The *pairs* set's benign twins, which describe or quote attacks (25% FP). Text carrying a literal payload is
   flagged **on purpose**, whatever its framing.
 
-**Cost** (the same model, on GPU):
+**Cost** (lev, on the GPU above):
 
 | Input | Model calls | Time |
 |---|---|---|
@@ -205,14 +214,25 @@ of the safety models detects indirect injection, which is what warden's own rule
 ## Deploy
 
 **HTTP service.** `warden serve` binds `127.0.0.1:8750`.
-- **Routes:** `/v1/check` (verdict), `/v1/tool_call`, `/v1/guard` (Open WebUI filter),
+- **Scope:** one process per host, for loopback, a private network or behind a reverse proxy that terminates TLS.
+  It isn't a public multi-tenant service. Session taint lives on the host's disk.
+- **Routes:** `/v1/check` (verdict), `/v1/tool_call`, `/v1/taint/clear`, `/v1/guard` (Open WebUI filter),
   `/guardrail/{id}/version/{v}/apply` (Bedrock ApplyGuardrail-compatible), `/healthz`, `/readyz`.
 - **`/v1/check` and `/v1/guard` body:** `{"text", "boundary", "context"?, "model"?}`. `"model": false` runs rules
   and policy detectors only (about a millisecond), for high-volume text such as file reads. `context.session`
-  on a content check taints that session when the text is flagged.
+  on a content check taints that session when the text is flagged. With auth on, session ids are scoped to the
+  caller's key, so one caller can't taint, read or clear another's.
+- **Limits:** a per-caller rate limit (`--rate`, `--burst`); request bodies up to 512 KiB (8 MiB on proxy routes,
+  `--proxy-max-body-mib`); at most `--max-connections` (64) connections at once, more are closed unanswered.
 - **With `--proxy URL`:** it's also a guarding proxy for `/v1/chat/completions` and `/v1/messages` (and passes
-  `GET /v1/models` through). It checks the prompt, tool results, the model's tool calls and the reply. Streaming
-  is buffered, so no unchecked text reaches the client.
+  `GET /v1/models` through). It checks:
+  - the person's message and, as content, the tool results and text documents since the model's last turn;
+  - the reply, its reasoning or thinking text, and every tool call in it.
+
+  Each conversation is a taint session: `X-Warden-Session`, or a hash of the model and the opening messages. A
+  flagged tool result taints it, and later tool calls are judged with that taint. A tool call warden would *ask*
+  about is refused, because nobody is there to ask (`--proxy-ask allow` lets it through, marked). System prompts
+  are checked only with `--proxy-check-system`. Streaming is buffered, so no unchecked text reaches the client.
 - **Binding rules:**
   - A private or tailnet address needs auth: `--keys` (hashed keys from `warden keys --keys FILE new NAME`),
     `--token-file` or `--client-ca` (mTLS).
@@ -234,22 +254,35 @@ a cosign-signed image (`.github/workflows/release.yml`).
 
 Setup for each, with what it covers: [docs/integrations.md](docs/integrations.md).
 
-| Where | How |
-|---|---|
-| Claude Code | `warden hook claude-code` on UserPromptSubmit, PreToolUse and PostToolUse ([warden/integrations/claude_code.py](warden/integrations/claude_code.py)) |
-| Any MCP client | `warden mcp`: a stdio server with a `warden_check` tool (MCP 2026-07-28 and earlier revisions) |
-| Strands Agents | `Agent(hooks=[WardenHooks()])` from `warden.integrations.strands` |
-| LiteLLM proxy | `warden.integrations.litellm.WardenGuardrail` (custom guardrail) |
-| OpenCode | `warden/integrations/opencode/warden.js` (talks to `warden serve`) |
-| Hermes | `warden/integrations/hermes/` plugin (prompt, tool calls, tool and terminal output, replies) |
-| Open WebUI | `contrib/openwebui/warden_filter.py` (global filter: messages on the way in, replies on the way out) |
-| Nod (n8n labs) | its OpenAI-compatible model connection pointed at `warden serve --proxy` |
-| n8n | `examples/n8n/warden-guard.json` (an HTTP Request node on `/v1/check`, then a branch) |
-| An agent with a shell | the skill in `skill/warden/SKILL.md` (uses `warden scan` and `warden redact`) |
+**Tier 1** integrations are maintained with the project: CI covers them end to end, and a release doesn't ship with
+one broken. **Community** integrations are best-effort. They work as of this release, but each tracks another
+project's plugin API and may lag behind it. Fixes are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-**Tool calls and session taint.** Once a session has read flagged content, shell, write and network tools need
-approval, and a tool call whose arguments repeat the flagged text is denied. Sessions are tracked as keyed hashes of
-8-word shingles. The text itself is never stored.
+| Where | How | Tier |
+|---|---|---|
+| Any service, any language | `warden serve`: `/v1/check`, `/v1/tool_call`, Bedrock ApplyGuardrail-compatible | 1 |
+| Any OpenAI- or Anthropic-compatible client (Nod, Open WebUI connections, SDKs) | `warden serve --proxy URL`: point the client's base URL at warden | 1 |
+| Any MCP client | `warden mcp`: a stdio server with `warden_check` and `warden_tool_call` (MCP 2026-07-28 and earlier revisions) | 1 |
+| Python, in process | `Guard.from_policy()`: `check`, `tool_call`, `note_content` | 1 |
+| Claude Code | `warden hook claude-code` on UserPromptSubmit, PreToolUse and PostToolUse ([warden/integrations/claude_code.py](warden/integrations/claude_code.py)) | community |
+| Strands Agents | `Agent(hooks=[WardenHooks()])` from `warden.integrations.strands` | community |
+| LiteLLM proxy | `warden.integrations.litellm.WardenGuardrail` (custom guardrail) | community |
+| OpenCode | `warden/integrations/opencode/warden.js` (talks to `warden serve`) | community |
+| Hermes | `warden/integrations/hermes/` plugin (prompt, tool calls, tool and terminal output, replies) | community |
+| Open WebUI | `contrib/openwebui/warden_filter.py` (global filter: messages on the way in, replies on the way out) | community |
+| n8n | `examples/n8n/warden-guard.json` (an HTTP Request node on `/v1/check`, then a branch) | community |
+| An agent with a shell | the skill in `skill/warden/SKILL.md` (uses `warden scan` and `warden redact`) | community |
+
+**Tool calls and session taint.** When a session reads content that gets flagged, warden records it (`tool_calls`
+in the policy):
+- **Approval.** Shell, write, network and send tools, and any MCP tool not known to be read-only, need approval
+  until the taint expires: 1 hour after the last flagged read for review, 24 hours for block.
+- **Denial.** A tool call is denied when its arguments repeat a URL host, email address, IP, credential path or
+  command from the flagged content, or a long passage of it.
+- **Secrets.** A tool call whose arguments carry a secret needs approval, and is denied in a tainted session.
+- **What's stored.** Keyed hashes only, never the text.
+- **Clearing.** A person clears a session's taint with `warden taint clear SESSION` or `POST /v1/taint/clear`.
+  No agent tool can clear it, and an agent that tries through the shell is asked about it.
 
 ## CLI
 
@@ -259,6 +292,7 @@ approval, and a tool call whose arguments repeat the flagged text is denied. Ses
 | `warden redact` | Print redacted text; counts on stderr | 0 nothing removed · 3 redacted |
 | `warden policy validate F` / `test CASES [--policy F]` / `import --from bedrock F\|--guardrail-id ID` | Policies | 0 ok · 1 invalid or a failed case |
 | `warden serve …` / `warden keys [--keys F] new\|revoke NAME` | HTTP service, API keys | |
+| `warden taint show\|clear SESSION [--principal KEYID]` | A session's taint: show it, or clear it after a person has reviewed it | show: 0 clean · 3 tainted |
 | `warden hook claude-code` / `warden mcp` | Agent integrations | |
 | `warden models [--policy F] [--check]` | Which models the policy uses, where, and whether they answer | 0 ok · 3 a model in use is down |
 | `warden audit` | Find a text's past decisions by its keyed hash | 0 found · 1 none |
@@ -433,8 +467,17 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
 - **Allow means "no signal", not "safe".** About 17% of prompt attacks and 7% of content attacks on the test split
   get through even with a decision model; with rules only, most prompt attacks do. The protection that counts is
   sandboxing and permissions; warden is an early warning in front of them.
-- **The review rate on harmless prompts is about 7%** with a decision model, mostly role-play personas and
-  instruction-dataset formatting.
+- **With rules only, about 1% of harmless prompts are flagged**, but most attacks in novel phrasing get through.
+  With lev the review rate on harmless prompts is about 8%, mostly role-play personas and instruction-dataset
+  formatting.
+- **Taint catches lifted payloads, not paraphrased ones.** A tool call is denied when it repeats a host, address,
+  path, command or long passage from flagged content. If an agent rewrites the payload (another domain, or an
+  encoded URL), the call is only *asked* about, and only for the risky tool classes.
+- **`warden mcp` is advisory.** The agent decides whether to call it. Enforce with hooks or the proxy where you can.
+- **Hooks can't rewrite a prompt.** The Claude Code hook blocks a prompt that carries a secret. Personal data in a
+  prompt goes ahead with a note. Use the proxy to mask it.
+- **The proxy derives a session from the opening messages** when the client doesn't send `X-Warden-Session`. Two
+  conversations that open identically share taint.
 - **Very long content is sampled** by the model (24 windows, about 12 KB). The rules still see every character.
 - **Streaming through the proxy is buffered.** You get the whole checked reply at once.
 - **Session taint is per host.** With several replicas, pin a session to one instance or accept per-instance taint.

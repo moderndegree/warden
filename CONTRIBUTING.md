@@ -22,10 +22,22 @@ python3 evals/fetch.py && python3 evals/baseline.py check --golden rules_only   
 - **Has tests.** A bug fix has a test that failed before it.
 - **Keeps verdicts.** `python3 evals/baseline.py check --golden rules_only` must report every verdict identical.
   If a change is *meant* to change verdicts, say so in the PR, show the before/after counts per set, and update
-  the golden file in the same commit (`python3 evals/baseline.py golden rules_only`).
+  the golden file in the same commit (`python3 evals/baseline.py score` with `WARDEN_CONFIG_DIR=warden/defaults`).
+- **Is tuned on the tune split only.** Use `python3 evals/analyze.py tune` to choose a rule or threshold, and
+  report the tune numbers. The test split is scored once, to measure; `analyze.py` won't show its texts.
 - **Keeps latency.** `tests/test_perf.py` holds the rules-only budget. Run it on an idle machine.
 - **Passes lint** (`ruff check .`). A `# noqa` needs a reason after it.
 - **Adds a CHANGELOG entry** under "Unreleased".
+
+## Integration tiers
+
+- **Tier 1**: `warden serve` (with `--proxy`), `warden mcp` and the Python API. They have end-to-end tests in CI,
+  and a release doesn't ship with one broken. A change to one of them needs tests through its real interface
+  (HTTP, JSON-RPC).
+- **Community**: Claude Code, Hermes, OpenCode, Strands, LiteLLM, Open WebUI, n8n and the shell skill. Each tracks
+  another project's plugin API. Keep them thin: they call the Guard API and add no checks of their own. A fix needs
+  a test with that framework faked, as `tests/test_integrations.py` does. If an integration breaks and nobody fixes
+  it, it can be moved to `contrib/` or dropped in a later release.
 
 ## Security ground rules
 

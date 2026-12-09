@@ -1,3 +1,6 @@
 warden serves HTTPS on {{ .Release.Name }}-warden:{{ .Values.service.port }} (ClusterIP).
 Callers send `Authorization: Bearer <key>` (keys from secret {{ .Values.keysSecret }}).
 Session taint lives in an emptyDir per pod: with several replicas, route a session to one pod or accept per-pod taint.
+Scope: one warden per trust boundary. With auth on, session ids are scoped to the caller's key, so callers can't
+see or clear each other's taint; it isn't meant as a public multi-tenant service. Each pod serves at most
+--max-connections (64) connections at once.

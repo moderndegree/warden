@@ -1738,6 +1738,37 @@
             "deny"
           ],
           "description": "decision for a call whose arguments carry a secret (deny once the session is tainted)"
+        },
+        "add_tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "match"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "match": {
+                "type": "string",
+                "description": "regex searched in the tool name; the first matching entry decides"
+              },
+              "decision": {
+                "enum": [
+                  "allow",
+                  "ask",
+                  "deny"
+                ]
+              },
+              "if_tainted": {
+                "enum": [
+                  "allow",
+                  "ask",
+                  "deny"
+                ]
+              }
+            }
+          },
+          "description": "entries checked before `tools`; use it to add your agent's tool names without replacing the packaged list"
         }
       }
     },

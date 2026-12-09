@@ -21,7 +21,8 @@ Signals, worst wins:
                    "default": "allow", "secrets": "ask", "min_overlap": 2,
                    "taint_ttl_s": {"review": 3600, "block": 86400}}
 
-`taint_ttl_s` may also be a plain number of seconds.
+`taint_ttl_s` may also be a plain number of seconds. A policy that `extends` another replaces `tools` whole; to keep
+the packaged list and add your agent's names, use `add_tools` (same shape, checked first).
 """
 import json
 import re
@@ -56,7 +57,7 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None):
 
     # 1. arguments
     r = guard.result(f"{tool_name} {args}", "tool_call")
-    d = {"allow": "allow", "ask": "ask", "deny": "deny"}.get(r["action"], "ask" if r["verdict"] in ("review", "block") else "allow")
+    d = r["action"] if r["action"] in RANK else ("ask" if r["verdict"] in ("review", "block") else "allow")
     if d != "allow":
         escalate(d, f"arguments look risky ({', '.join(r['categories']) or r['verdict']})")
     # 2. secrets handed to a tool
@@ -65,15 +66,15 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None):
                  "the arguments carry a secret" + (" in a session that read flagged content" if state else ""))
     # 3. tool policy, with the session's taint
     name = str(tool_name)[:MAX_TOOL_NAME]
-    rule = next((t for t in cfg.get("tools", []) if re.search(t["match"], name)), None)
+    rule = next((t for t in cfg.get("add_tools", []) + cfg.get("tools", []) if re.search(t["match"], name)), None)
     base = (rule or {}).get("decision", cfg.get("default", "allow"))
-    escalate(base, f"policy: {tool_name} is {base}")
+    escalate(base, f"policy: {name} is {base}")
     if state and rule and rule.get("if_tainted"):
         escalate(rule["if_tainted"],
                  f"this session read flagged content ({', '.join(state['categories']) or state['worst']})")
     # 4. data flow from flagged content into the arguments
     if state:
-        evidence = [f.get("evidence") or "" for f in r["findings"] if f.get("evidence")]
+        evidence = [f["evidence"] for f in r["findings"] if f.get("evidence")]
         if taint.matches(session, args, evidence):
             escalate("deny", "the arguments repeat a URL, address, path or command from content this session flagged")
         elif taint.overlap(session, args) >= cfg.get("min_overlap", 2):

@@ -114,11 +114,12 @@ def _semantic(cfg):
         for t in (s or {}).get("entities", {}):
             if t not in KNOWN_TYPES | custom | ner | {"SECRETS", "PII", "*"}:
                 errs.append(f"{where}.entities: unknown entity type {t!r}")
-    for i, t in enumerate((cfg.get("tool_calls") or {}).get("tools") or []):
-        try:
-            re.compile(t["match"])
-        except (re.error, TypeError, KeyError) as e:
-            errs.append(f"tool_calls.tools[{i}].match: not a valid regex ({e})")
+    for key in ("add_tools", "tools"):
+        for i, t in enumerate((cfg.get("tool_calls") or {}).get(key) or []):
+            try:
+                re.compile(t["match"])
+            except (re.error, TypeError, KeyError) as e:
+                errs.append(f"tool_calls.{key}[{i}].match: not a valid regex ({e})")
     no_model = (cfg.get("decision_model") or {}).get("backend", "systemone") == "rules_only"
     for name, b in cfg.get("boundaries", {}).items():
         g = b.get("grounding")

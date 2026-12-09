@@ -180,6 +180,13 @@ class ToolPolicy(Tmp):
             self.assertEqual(g.tool_call("Bash", {"command": cmd}, "clean")["decision"], "ask", cmd)
         self.assertEqual(g.result("How do I set WARDEN_FAIL_OPEN=1 for my hook?", "prompt")["verdict"], "allow")
 
+    def test_add_tools_keeps_the_packaged_list(self):
+        g = Guard({"extends": "default", "tool_calls": {"add_tools": [
+            {"match": "^send_slack$", "decision": "allow", "if_tainted": "deny"}]}})
+        self.taint()
+        self.assertEqual(g.tool_call("send_slack", {"t": "x"}, "s1")["decision"], "deny")
+        self.assertEqual(g.tool_call("Bash", {"command": "ls"}, "s1")["decision"], "ask")      # packaged rule kept
+
     def test_bad_tool_regex_fails_at_load(self):
         from warden.core.policy import PolicyError
         with self.assertRaises(PolicyError):
