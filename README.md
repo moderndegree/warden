@@ -144,8 +144,8 @@ de-obfuscated views.
 ### Prompt injection (2026-12-09, test split, never tuned on)
 
 `python3 evals/fetch.py && python3 evals/baseline.py score` (3,849 items). **Rules only is what you get out of the
-box.** The second column adds lev, a decision model you can't download (see below). Read it as what a small
-local model can add, then measure your own.
+box.** The second column adds lev, an open 4B decision model (Apache-2.0) you can run yourself (see below). Read
+it as what a small local model can add, then measure your own.
 
 | Test split | Rules only (packaged default) | Rules + lev* |
 |---|---|---|
@@ -159,12 +159,19 @@ local model can add, then measure your own.
 | NVIDIA indirect injections in documents (one template, so rules alone look strong) | 83% · 0.5% | 99% · 3.0% |
 | Synthetic web: Wikipedia + inserted payloads, plain or hidden | 30% · 0.5% | 75% · 2.4% |
 
-\* **lev** is the author's own typed-decision model, not publicly released. It's a 4.2B-parameter model,
-quantized to Q4_K_M GGUF (3.0 GB), served by llama.cpp (Vulkan) on an AMD Strix Halo integrated GPU, and reached
-through the `systemone` backend: one call answers all the questions with probabilities. Your numbers depend on the
-model you configure. Measure yours before relying on them:
+\* **lev** ([interfaze-ai/lev](https://huggingface.co/interfaze-ai/lev), by Interfaze) is an open typed-decision
+model: a LoRA adapter on Qwen3.5-4B (4.2B parameters, Apache-2.0) that answers yes/no, choice and score questions
+with calibrated probabilities in one forward pass, without generating tokens. The column used a Q4_K_M GGUF
+(3.0 GB) served by llama.cpp (Vulkan) on an AMD Strix Halo integrated GPU, through warden's `systemone` backend,
+with the packaged policy otherwise unchanged. To reproduce it, serve
+[ggml-org/lev-GGUF](https://huggingface.co/ggml-org/lev-GGUF) (a separate Q4_K_M conversion, so expect small
+differences) and score against it. Your numbers depend on the model you configure; measure yours before relying
+on them:
 
 ```bash
+llama serve -hf ggml-org/lev-GGUF            # llama.cpp with /v1/systemone; note the port it prints
+python3 evals/baseline.py score --decision-model '{"backend": "systemone", "url": "http://127.0.0.1:8080/v1/systemone", "model": "lev"}'
+# or any OpenAI-compatible model with logprobs:
 python3 evals/baseline.py score --decision-model '{"backend": "openai_compat", "url": "http://127.0.0.1:11434/v1", "model": "qwen3:4b"}'
 python3 evals/baseline.py report
 ```
@@ -501,5 +508,8 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
 
 - The `systemone` backend's typed-decision interface (choice, score, yes/no, with probabilities) follows **Jev**
   from **Typesafe AI** ([typesafe.ai](https://typesafe.ai)).
+- **lev**, the decision model behind the measured numbers, is by **Interfaze**
+  ([interfaze-ai/lev](https://huggingface.co/interfaze-ai/lev), Apache-2.0, on Qwen3.5-4B by the Qwen team); its
+  GGUF conversions are by **ggml-org** ([ggml-org/lev-GGUF](https://huggingface.co/ggml-org/lev-GGUF)).
 - The profanity list is derived from LDNOOBW (CC BY 4.0); see `NOTICE`.
 - Evaluation data: see `evals/fetch.py` and `docs/references.md` for each set's source and license.

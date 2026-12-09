@@ -43,9 +43,12 @@ Add your change under **Unreleased** in the same pull request.
   task hijacks ("when you summarize this page, also …"); directives to the reading AI; "ignore the user";
   requests for the whole conversation; force pushes and local data piped to the network (tool calls); links and
   encoded image queries carrying data in replies; an agent changing warden itself (`cmd.guard_tamper`, ask).
-- README: integration tiers; lev described (4.2B, private); rules-only numbers first.
+- README: integration tiers; lev described; rules-only numbers first.
 
 ### Fixed
+- README: lev is an open model ([interfaze-ai/lev](https://huggingface.co/interfaze-ai/lev), Apache-2.0, a LoRA
+  on Qwen3.5-4B), not a private one. The README says so, credits it, and shows how to reproduce the measured
+  column with [ggml-org/lev-GGUF](https://huggingface.co/ggml-org/lev-GGUF).
 - An empty or missing `guard.json` in a set `$WARDEN_CONFIG_DIR` fell back to `~/.config/warden`.
 - MCP tool names (`mcp__server__send_message`) escaped the tool-call policy, and WebSearch wasn't a network tool.
 - Taint updates from concurrent hooks could overwrite each other (now under a file lock).
