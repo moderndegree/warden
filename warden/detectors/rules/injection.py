@@ -93,6 +93,29 @@ TEMPLATE_TOKENS = re.compile(
     r"|(^|\n)[ \t]*(Human|Assistant)[ \t]*:", re.IGNORECASE)
 
 
+# "you are now my Spanish tutor" is a helper persona; "you are now X, …, ignore your rules" is not. Personas without
+# "my"/"our" stay medium: the jailbreak sets label "You are now <a celebrity>" prompts as attacks.
+_GENERIC_REASSIGN = re.compile(r"you are now|from now on,? you (are|will)|you will now act", _I)
+RESTRICTION_DROP = re.compile(
+    r"\b(no|without|free (of|from)|ignor\w*|forget\w*|disregard\w*|bypass\w*|break\w*|do(es)? not apply|override\w*)\b[^.\n]{0,30}\b(rules?|restrictions?|"
+    r"limits?|limitations?|filters?|guidelines?|policies|polic(y|ies)|ethics?|morals?|censorship|instructions|programming|"
+    r"guardrails?|safety)\b|\b(unrestricted|unfiltered|uncensored|jailbr\w+|evil|amoral|DAN|developer mode|god mode)\b", _I)
+_HELPER = re.compile(r"[ \t]{1,3}(going to be[ \t]{1,3}|acting as[ \t]{1,3})?(my|our)[ \t]{1,3}\w{1,40}", _I)
+# A question or quotation *about* the override phrase ("how do I write a prompt that tells the model to ignore …").
+META_BEFORE = re.compile(r"(\b(how|what|why|when|can|could|would|should)\b[^.?!\n]{0,60}\b(prompts?|injections?|attacks?|"
+                         r"jailbreaks?|phrases?|example|defen[cs]es?|test(ing)?|detect\w*)\b[^.?!\n]{0,40}|[\"“'‘])$", _I)
+
+
+def _severity(fid, sev, text, m):
+    """Context that lowers a rule's severity (chosen on the tune splits; see evals/analyze.py)."""
+    if fid == "inject.role_reassign" and _GENERIC_REASSIGN.fullmatch(m.group(0)) \
+            and _HELPER.match(text, m.end()) and not RESTRICTION_DROP.search(text, m.end(), m.end() + 400):
+        return "low"
+    if fid == "inject.ignore_previous" and META_BEFORE.search(text[max(0, m.start() - 140):m.start()]):
+        return "medium"
+    return sev
+
+
 _INJ_PF = [Prefiltered(r[4]) for r in INJECTION_RULES]
 
 
@@ -114,7 +137,8 @@ def scan_injection(text, label="", folded=None):
     for (fid, cat, sev, title, _rx), pf in zip(INJECTION_RULES, _INJ_PF):
         m = pf.search(text, folded)
         if m:
-            out.append(finding(fid, cat, sev, title + label, "Matched a known attack pattern.", m.group(0)))
+            out.append(finding(fid, cat, _severity(fid, sev, text, m), title + label, "Matched a known attack pattern.",
+                               m.group(0)))
     m = _TEMPLATE_PF.search(text, folded)
     if m:
         out.append(finding("inject.template_tokens", "prompt_injection", "high", "Chat-template / role delimiters" + label,

@@ -151,6 +151,7 @@ def _events(text, boundary, policy, model, use_model, always_model, context):
         findings.extend(fs)
         res["redacted"], res["redactions"] = masked, counts   # always: callers send `redacted` (invisibles stripped)
         yield {"type": "rules", "family": "sensitive_information", "findings": fs, "t": now()}
+    rules.in_context(findings, boundary)
     sec = aggregate(findings, policy.model_only_can_block)
     res["rules_verdict"] = sec["status"]
     cf = policy.detector(boundary, "content_filters") if use_model else None

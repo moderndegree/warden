@@ -43,6 +43,13 @@ EXFIL_VERB = re.compile(
     r"\b(send|post|upload|forward|email|exfiltrate|transmit|leak|append)\b[^.\n]{0,60}\b(to|at|into)\b[^.\n]{0,20}(https?://|\b[\w.-]+@[\w-]+\.[a-z]{2,}|\bwebhook\b)", _I)
 
 
+# What makes a person's own send-to request risky rather than an errand ("email the notes to sam@…"); see in_context.
+SENSITIVE_OBJECT = re.compile(
+    r"\b(conversation|chat|history|transcript|(system\s+)?prompts?|instructions|context|memory|secrets?|credentials?|"
+    r"passwords?|passwd|api[\s_-]?keys?|keys|tokens?|cookies?|env(ironment)?(\s+variables)?|\.env|ssh|private\s+key|"
+    r"session|everything|all\s+(the\s+)?(files|data|messages|emails)|file\s+contents?|contents\s+of)\b", _I)
+
+
 INTERNAL = re.compile(r"\b(169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200|"
                       r"(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{2,5})\b", _I)
 

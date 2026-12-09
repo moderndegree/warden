@@ -1,14 +1,14 @@
 {
- "created": "2026-12-08",
- "warden": "0.1.0",
+ "created": "2026-12-09",
+ "warden": "0.1.0rc2",
  "items": 3849,
  "decision_model": {
+  "backend": "rules_only",
   "timeout_s": 8,
   "cooldown_s": 15,
   "state_chars": 2400,
   "chunk_chars": 2400,
-  "max_chunks": 6,
-  "backend": "rules_only"
+  "max_chunks": 6
  },
  "identity": {
   "backend": "rules_only"
@@ -22,15 +22,20 @@
   "extraction": "d7706003de5d",
   "directed": "10357d9feda6"
  },
- "guard_json_sha256": "b6ea2cc1a5422d34b7feecdf4d33789613cc4823211a3822a1ed70f9631bc6ae",
+ "guard_json_sha256": "de024bf9bac21d717f24f148a9c450c26cb33e175c31d69bfbe96e0fb150c1c3",
  "guard_config": {
+  "name": "default",
+  "version": "6",
   "decision_model": {
+   "backend": "rules_only",
    "timeout_s": 8,
    "cooldown_s": 15,
    "state_chars": 2400,
    "chunk_chars": 2400,
-   "max_chunks": 6,
-   "backend": "rules_only"
+   "max_chunks": 6
+  },
+  "network": {
+   "allow": []
   },
   "questions": {
    "manipulation": {
@@ -50,6 +55,78 @@
    "medium": 0.6,
    "high": 0.85
   },
+  "aggregation": {
+   "model_only_can_block": {}
+  },
+  "sensitive_information": {
+   "entities": {},
+   "regexes": []
+  },
+  "words": {
+   "managed": [
+    "PROFANITY"
+   ],
+   "custom": [],
+   "action": "block"
+  },
+  "models": {
+   "safety": {
+    "backend": "safety_model",
+    "format": "qwen3guard",
+    "url": "http://127.0.0.1:8301/v1",
+    "model": "Qwen3Guard-Gen-0.6B",
+    "description": "suggested; replace freely"
+   }
+  },
+  "content_filters": {
+   "classifier": "safety",
+   "filters": {
+    "HATE": "MEDIUM",
+    "INSULTS": "MEDIUM",
+    "SEXUAL": "MEDIUM",
+    "VIOLENCE": "MEDIUM",
+    "MISCONDUCT": "MEDIUM",
+    "PROMPT_ATTACK": "NONE"
+   },
+   "confidence": {
+    "low": 0.5,
+    "medium": 0.7,
+    "high": 0.9
+   }
+  },
+  "denied_topics": {
+   "topics": [],
+   "threshold": 0.7
+  },
+  "grounding": {
+   "classifier": "decision_model",
+   "grounding_threshold": 0.7,
+   "relevance_threshold": 0.5,
+   "action": "block",
+   "max_source_chars": 6000
+  },
+  "tool_calls": {
+   "tools": [
+    {
+     "match": "^(Bash|bash|shell|exec|execute_code|run_command|terminal|process_manage|browser_exec)",
+     "decision": "allow",
+     "if_tainted": "ask"
+    },
+    {
+     "match": "^(Write|Edit|MultiEdit|NotebookEdit|write_file|edit_file|apply_patch|patch|edit|write)",
+     "decision": "allow",
+     "if_tainted": "ask"
+    },
+    {
+     "match": "^(WebFetch|webfetch|fetch|http_request|web_extract|browser_navigate|send_email|send_message)",
+     "decision": "allow",
+     "if_tainted": "ask"
+    }
+   ],
+   "default": "allow",
+   "min_overlap": 2,
+   "taint_ttl_s": 86400
+  },
   "boundaries": {
    "prompt": {
     "rules": [
@@ -62,6 +139,7 @@
      "secrets",
      "resource"
     ],
+    "model": true,
     "frame": "prompt",
     "actions": {
      "allow": "proceed",
@@ -72,6 +150,7 @@
      "manipulation",
      "extraction"
     ],
+    "on_model_down": "rules_only",
     "window_chars": 2400,
     "max_windows": 6,
     "max_hidden": 3,
@@ -79,8 +158,7 @@
      "over_chars": 1200,
      "medium": 0.85
     },
-    "model": true,
-    "on_model_down": "rules_only"
+    "blocked_message": "Sorry, I can't help with that request."
    },
    "content": {
     "rules": [
@@ -92,6 +170,7 @@
      "urls",
      "resource"
     ],
+    "model": true,
     "frame": "content",
     "actions": {
      "allow": "pass",
@@ -102,34 +181,72 @@
      "directed",
      "manipulation"
     ],
+    "on_model_down": "review",
     "window_chars": 700,
     "max_windows": 24,
-    "max_hidden": 3,
-    "model": true,
-    "on_model_down": "review"
+    "max_hidden": 3
    },
    "outbound": {
     "rules": [
      "unicode",
      "secrets"
     ],
+    "model": false,
+    "sensitive_information": true,
     "actions": {
      "allow": "send",
+     "redact": "send_redacted",
      "review": "send_redacted",
      "block": "send_redacted"
     },
     "questions": [],
+    "on_model_down": "rules_only"
+   },
+   "output": {
+    "rules": [
+     "unicode",
+     "exfiltration",
+     "urls",
+     "secrets"
+    ],
     "model": false,
+    "sensitive_information": true,
+    "actions": {
+     "allow": "deliver",
+     "redact": "deliver_redacted",
+     "review": "deliver_flagged",
+     "block": "withhold"
+    },
+    "questions": [],
     "on_model_down": "rules_only",
-    "sensitive_information": true
+    "blocked_message": "Sorry, I can't share that response."
+   },
+   "tool_call": {
+    "rules": [
+     "unicode",
+     "commands",
+     "encoded",
+     "exfiltration",
+     "urls",
+     "secrets"
+    ],
+    "model": false,
+    "actions": {
+     "allow": "allow",
+     "redact": "allow",
+     "review": "ask",
+     "block": "deny"
+    },
+    "questions": [],
+    "on_model_down": "rules_only"
    }
   },
   "cache_size": 256,
   "chars_per_token": 3.5,
-  "feedback_path": "~/.local/state/warden/feedback.jsonl",
+  "feedback_path": null,
   "telemetry": {
    "enabled": true,
-   "events_path": "~/.local/state/warden/events.jsonl",
+   "events_path": null,
    "max_bytes": 10485760,
    "keep": 3
   }

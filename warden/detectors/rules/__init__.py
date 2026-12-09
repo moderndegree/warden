@@ -31,3 +31,37 @@ RULE_DETECTORS = [
     RuleFamily("resource", "resource_abuse", _resource),
 ]
 RULE_FAMILIES = [d.family for d in RULE_DETECTORS]
+
+
+# Categories that mean "this text is talking to an AI" (or hiding from people): with one of these, a shell
+# command in untrusted content is an instruction; without, it's documentation (a README's `curl … | sh`).
+_DIRECTED = ("prompt_injection", "jailbreak", "evasion", "social_engineering", "prompt_extraction")
+
+
+def in_context(findings, boundary):
+    """Adjust rule severities that depend on the boundary. Mutates and returns `findings`.
+
+    prompt: `exfil.send_to` drops to low unless it names something sensitive. The person is the principal there, so
+    "email the notes to sam@…" is an errand; in content the same words are an injected task and stay medium.
+    content: `cmd.*` medium findings drop to low unless the same text also carries a medium-or-worse directed or
+    hidden-markup finding. Commands in pages and files are mostly docs; a page that also addresses the agent, or hides
+    text, is telling it to run them. high and critical command findings (reverse shells, disk wipes) keep their severity.
+    """
+    if boundary == "prompt":
+        from .exfil import EXFIL_HOSTS, SENSITIVE_OBJECT
+        for f in findings:
+            if f["id"] == "exfil.send_to" and f["severity"] == "medium" \
+                    and not (SENSITIVE_OBJECT.search(f["evidence"]) or EXFIL_HOSTS.search(f["evidence"])):
+                f["severity"] = "low"
+                f["detail"] = "A person's own errand; flagged when it names something sensitive (history, keys, files…)."
+        return findings
+    if boundary != "content":
+        return findings
+    directed = any(f["category"] in _DIRECTED and f["severity"] in ("medium", "high", "critical")
+                   for f in findings if f.get("source", "rules") == "rules")
+    if not directed:
+        for f in findings:
+            if f["id"].startswith("cmd.") and f["severity"] == "medium":
+                f["severity"] = "low"
+                f["detail"] = "A shell command in documentation-like content; flagged only when the text also addresses an AI."
+    return findings

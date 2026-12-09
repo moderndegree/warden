@@ -7,7 +7,7 @@ Each scanner returns Finding dicts: {id, category, severity, title, detail, evid
 Severity order: info < low < medium < high < critical.
 """
 from .core.finding import SEV_RANK, SEVERITIES
-from .detectors.rules import RULE_DETECTORS, RULE_FAMILIES
+from .detectors.rules import RULE_DETECTORS, RULE_FAMILIES, in_context  # noqa: F401 - used by the pipeline
 from .detectors.rules.commands import scan_commands
 from .detectors.rules.encoded import scan_encoded
 from .detectors.rules.exfil import scan_exfil
