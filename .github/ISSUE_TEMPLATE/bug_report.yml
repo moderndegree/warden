@@ -1,0 +1,37 @@
+name: Bug report
+description: warden crashed, misbehaved, or did something its docs say it doesn't.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Don't paste secrets, personal data or private text.** Issues are public. Use a minimal, made-up input
+        that reproduces the problem. Security problems go to the private advisory form instead (SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: warden version
+      description: Output of `warden --version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, and how warden runs (library, CLI, `warden serve`, an integration, container).
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Commands and a minimal input. Include the relevant part of your policy if it isn't the default.
+      render: shell
+    validations:
+      required: true

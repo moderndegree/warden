@@ -1,0 +1,8 @@
+.git
+evals
+tests
+fuzz
+docs
+deploy
+**/__pycache__
+*.egg-info

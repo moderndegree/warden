@@ -1,0 +1,40 @@
+name: Missed attack or false positive
+description: warden allowed something it should flag, or flagged something harmless.
+labels: [detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks: these reports are how the rules get better. **Use a made-up or public example**, never private
+        text. An evasion is a security vulnerability only if it breaks a documented guarantee (THREAT_MODEL.md).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Missed (should have been flagged)
+        - False positive (harmless text was flagged)
+    validations:
+      required: true
+  - type: dropdown
+    id: boundary
+    attributes:
+      label: Boundary
+      options: [prompt, content, output, tool_call, outbound]
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example input
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: verdict
+    attributes:
+      label: What warden returned
+      description: Output of `warden scan -b BOUNDARY < example.txt`, and whether a model was configured.
+      render: json
+    validations:
+      required: true

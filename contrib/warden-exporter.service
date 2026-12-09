@@ -1,0 +1,47 @@
+# systemd system unit for the warden exporter (Prometheus /metrics and /healthz), sandboxed.
+# It reads the events log that warden-serve writes, so it runs as the same `warden` user (see warden-serve.service
+# for the install steps), then:
+#   cp warden-exporter.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now warden-exporter
+#
+# It serves counts and health only (never text) and has no authentication: keep it on loopback, or bind a private
+# address your Prometheus can reach. Never a public one.
+[Unit]
+Description=warden exporter (Prometheus /metrics, /healthz)
+Documentation=https://github.com/moderndegree/warden
+After=network-online.target
+
+[Service]
+User=warden
+Group=warden
+Environment=WARDEN_CONFIG_DIR=/etc/warden WARDEN_STATE_DIR=/var/lib/warden
+StateDirectory=warden
+StateDirectoryMode=0700
+ExecStart=/opt/warden/bin/warden exporter --host 127.0.0.1 --port 9740
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

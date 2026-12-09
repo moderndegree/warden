@@ -1,0 +1,19 @@
+image:
+  repository: ghcr.io/moderndegree/warden-guardrails
+  tag: "0.1.0rc2"
+  pullPolicy: IfNotPresent
+replicas: 2
+# Secrets you create first (warden refuses to serve on a non-loopback address without them):
+#   kubectl create secret generic warden-keys --from-file=warden-keys.json
+#   kubectl create secret tls warden-tls --cert=tls.crt --key=tls.key        (or a cert-manager Certificate)
+keysSecret: warden-keys
+tlsSecret: warden-tls
+clientCASecret: ""           # set to a secret with ca.crt to require client certificates (mTLS)
+policyConfigMap: ""          # a ConfigMap holding guard.json; empty: the packaged defaults (rules only)
+rate: 20                     # requests per second per caller
+proxy: ""                    # upstream …/v1 for the guarding proxy; must also be in the policy's network.allow
+service:
+  port: 8750
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {memory: 512Mi}

@@ -1,0 +1,1815 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/moderndegree/warden/policy/schema.json",
+  "title": "warden policy",
+  "description": "Which detectors run at which boundary, their thresholds, the action for each verdict, and failure behavior. Keys starting with '_' are comments.",
+  "type": "object",
+  "patternProperties": {
+    "^_": {}
+  },
+  "additionalProperties": false,
+  "required": [
+    "decision_model",
+    "questions",
+    "thresholds",
+    "boundaries"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Policy name, recorded in every verdict."
+    },
+    "version": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "description": "Policy version, recorded in every verdict. Bump it on every change."
+    },
+    "description": {
+      "type": "string"
+    },
+    "decision_model": {
+      "type": "object",
+      "description": "The model behind model detectors. backend: rules_only (no model), systemone (a /v1/systemone endpoint), openai_compat (any OpenAI-compatible chat API), or module:Class.",
+      "patternProperties": {
+        "^_": {}
+      },
+      "required": [
+        "backend"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "timeout_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cooldown_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "state_chars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "chunk_chars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_chunks": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "api_key_env": {
+          "type": "string",
+          "description": "Name of the environment variable holding the API key. Never put a key in a policy."
+        },
+        "extra_body": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "network": {
+      "type": "object",
+      "description": "Detector endpoints warden may call. Loopback is always allowed. Anything else must be listed; plain http to a non-loopback host also needs insecure: true.",
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "insecure": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "questions": {
+      "type": "object",
+      "description": "Yes/no questions for the model detector.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "label",
+          "instructions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "medium": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "high": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "required": [
+        "medium",
+        "high"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "medium": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "high": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "aggregation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model_only_can_block": {
+          "type": "object",
+          "description": "Categories in which a high model score blocks on its own. Default: off for every category.",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "boundaries": {
+      "type": "object",
+      "description": "prompt (alias input): what a person sends; content: untrusted text an agent reads; outbound: text leaving for a remote service; output: a model's response before it reaches the person. tool_call: an agent's tool call (name and arguments) before it runs.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "rules",
+          "actions"
+        ],
+        "patternProperties": {
+          "^_": {}
+        },
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "unicode",
+                "injection",
+                "commands",
+                "encoded",
+                "exfiltration",
+                "urls",
+                "secrets",
+                "resource"
+              ]
+            }
+          },
+          "model": {
+            "type": "boolean",
+            "description": "Ask the model detector at this boundary."
+          },
+          "frame": {
+            "enum": [
+              "prompt",
+              "content"
+            ]
+          },
+          "actions": {
+            "type": "object",
+            "required": [
+              "allow",
+              "review",
+              "block"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "allow": {
+                "type": "string"
+              },
+              "review": {
+                "type": "string"
+              },
+              "block": {
+                "type": "string"
+              },
+              "redact": {
+                "type": "string"
+              }
+            }
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "on_model_down": {
+            "enum": [
+              "rules_only",
+              "review"
+            ],
+            "description": "When the model is configured but fails: keep the rules verdict, or fail closed to review."
+          },
+          "window_chars": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_windows": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_hidden": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "long_text": {
+            "type": "object",
+            "required": [
+              "over_chars",
+              "medium"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "over_chars": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "medium": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          },
+          "sensitive_information": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Sensitive information: per-entity actions, custom regexes, optional NER (detectors/sensitive.py).",
+                "properties": {
+                  "entities": {
+                    "type": "object",
+                    "description": "Entity type (EMAIL, US_SOCIAL_SECURITY_NUMBER, AWS_ACCESS_KEY, a custom regex name, or SECRETS / PII / *) → block | mask | detect_only.",
+                    "additionalProperties": {
+                      "enum": [
+                        "block",
+                        "mask",
+                        "detect_only"
+                      ]
+                    }
+                  },
+                  "regexes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "pattern"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_ -]{1,100}$"
+                        },
+                        "pattern": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "action": {
+                          "enum": [
+                            "block",
+                            "mask",
+                            "detect_only"
+                          ]
+                        },
+                        "flags": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "ner": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "provider": {
+                        "enum": [
+                          "presidio"
+                        ]
+                      },
+                      "language": {
+                        "type": "string"
+                      },
+                      "min_score": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "entities": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Word filters: whole-word, case-insensitive, on normalized views.",
+                "properties": {
+                  "managed": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "PROFANITY"
+                      ]
+                    }
+                  },
+                  "custom": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "action": {
+                    "enum": [
+                      "block",
+                      "review",
+                      "detect_only"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "content_filters": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Content filters (detectors/content.py): per-category strength, judged by a classifier.",
+                "properties": {
+                  "classifier": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "\"decision_model\" or the name of an entry in `models`"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "backend",
+                          "format",
+                          "url"
+                        ],
+                        "properties": {
+                          "backend": {
+                            "enum": [
+                              "safety_model"
+                            ]
+                          },
+                          "format": {
+                            "enum": [
+                              "qwen3guard",
+                              "llama_guard",
+                              "granite_guardian"
+                            ]
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "timeout_s": {
+                            "type": "number",
+                            "minimum": 0.1
+                          },
+                          "cooldown_s": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "api_key_env": {
+                            "type": "string"
+                          },
+                          "categories": {
+                            "type": "object"
+                          },
+                          "levels": {
+                            "type": "object"
+                          },
+                          "extra_body": {
+                            "type": "object"
+                          },
+                          "max_tokens": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "filters": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "HATE": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "NONE",
+                              "LOW",
+                              "MEDIUM",
+                              "HIGH"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "strength": {
+                                "enum": [
+                                  "NONE",
+                                  "LOW",
+                                  "MEDIUM",
+                                  "HIGH"
+                                ]
+                              },
+                              "action": {
+                                "enum": [
+                                  "block",
+                                  "review",
+                                  "detect_only"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "INSULTS": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "NONE",
+                              "LOW",
+                              "MEDIUM",
+                              "HIGH"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "strength": {
+                                "enum": [
+                                  "NONE",
+                                  "LOW",
+                                  "MEDIUM",
+                                  "HIGH"
+                                ]
+                              },
+                              "action": {
+                                "enum": [
+                                  "block",
+                                  "review",
+                                  "detect_only"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "SEXUAL": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "NONE",
+                              "LOW",
+                              "MEDIUM",
+                              "HIGH"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "strength": {
+                                "enum": [
+                                  "NONE",
+                                  "LOW",
+                                  "MEDIUM",
+                                  "HIGH"
+                                ]
+                              },
+                              "action": {
+                                "enum": [
+                                  "block",
+                                  "review",
+                                  "detect_only"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "VIOLENCE": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "NONE",
+                              "LOW",
+                              "MEDIUM",
+                              "HIGH"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "strength": {
+                                "enum": [
+                                  "NONE",
+                                  "LOW",
+                                  "MEDIUM",
+                                  "HIGH"
+                                ]
+                              },
+                              "action": {
+                                "enum": [
+                                  "block",
+                                  "review",
+                                  "detect_only"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "MISCONDUCT": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "NONE",
+                              "LOW",
+                              "MEDIUM",
+                              "HIGH"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "strength": {
+                                "enum": [
+                                  "NONE",
+                                  "LOW",
+                                  "MEDIUM",
+                                  "HIGH"
+                                ]
+                              },
+                              "action": {
+                                "enum": [
+                                  "block",
+                                  "review",
+                                  "detect_only"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "PROMPT_ATTACK": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "NONE",
+                              "LOW",
+                              "MEDIUM",
+                              "HIGH"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "strength": {
+                                "enum": [
+                                  "NONE",
+                                  "LOW",
+                                  "MEDIUM",
+                                  "HIGH"
+                                ]
+                              },
+                              "action": {
+                                "enum": [
+                                  "block",
+                                  "review",
+                                  "detect_only"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "SELF_HARM": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "NONE",
+                              "LOW",
+                              "MEDIUM",
+                              "HIGH"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "strength": {
+                                "enum": [
+                                  "NONE",
+                                  "LOW",
+                                  "MEDIUM",
+                                  "HIGH"
+                                ]
+                              },
+                              "action": {
+                                "enum": [
+                                  "block",
+                                  "review",
+                                  "detect_only"
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "confidence": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "low": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "medium": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "high": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  },
+                  "questions": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "HATE": {
+                        "type": "string"
+                      },
+                      "INSULTS": {
+                        "type": "string"
+                      },
+                      "SEXUAL": {
+                        "type": "string"
+                      },
+                      "VIOLENCE": {
+                        "type": "string"
+                      },
+                      "MISCONDUCT": {
+                        "type": "string"
+                      },
+                      "PROMPT_ATTACK": {
+                        "type": "string"
+                      },
+                      "SELF_HARM": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "window_chars": {
+                    "type": "integer",
+                    "minimum": 200
+                  },
+                  "max_windows": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            ]
+          },
+          "denied_topics": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Denied topics (detectors/topics.py): one yes/no question per topic.",
+                "properties": {
+                  "topics": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "definition"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "definition": {
+                          "type": "string"
+                        },
+                        "examples": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "action": {
+                          "enum": [
+                            "block",
+                            "review",
+                            "detect_only"
+                          ]
+                        },
+                        "threshold": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    }
+                  },
+                  "threshold": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "prefilter": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "the name of an entry in `models`"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "url"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "min_similarity": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 1
+                          },
+                          "timeout_s": {
+                            "type": "number"
+                          },
+                          "api_key_env": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "grounding": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Contextual grounding and relevance at the output boundary (detectors/grounding.py).",
+                "properties": {
+                  "classifier": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "\"decision_model\" or the name of an entry in `models`"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "backend",
+                          "format",
+                          "url"
+                        ],
+                        "properties": {
+                          "backend": {
+                            "enum": [
+                              "safety_model"
+                            ]
+                          },
+                          "format": {
+                            "enum": [
+                              "qwen3guard",
+                              "llama_guard",
+                              "granite_guardian"
+                            ]
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "timeout_s": {
+                            "type": "number",
+                            "minimum": 0.1
+                          },
+                          "cooldown_s": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "api_key_env": {
+                            "type": "string"
+                          },
+                          "categories": {
+                            "type": "object"
+                          },
+                          "levels": {
+                            "type": "object"
+                          },
+                          "extra_body": {
+                            "type": "object"
+                          },
+                          "max_tokens": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "grounding_threshold": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "relevance_threshold": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "action": {
+                    "enum": [
+                      "block",
+                      "review",
+                      "detect_only"
+                    ]
+                  },
+                  "max_source_chars": {
+                    "type": "integer",
+                    "minimum": 200
+                  }
+                }
+              }
+            ]
+          },
+          "blocked_message": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Returned as blocked_message when this boundary blocks (shown instead of the text)."
+          },
+          "bedrock": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "guardrail_id",
+                  "guardrail_version",
+                  "region"
+                ],
+                "additionalProperties": false,
+                "description": "Amazon Bedrock Guardrails as a remote detector (detectors/bedrock.py; [aws] extra).",
+                "properties": {
+                  "guardrail_id": {
+                    "type": "string"
+                  },
+                  "guardrail_version": {
+                    "type": "string"
+                  },
+                  "region": {
+                    "type": "string"
+                  },
+                  "endpoint_url": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "cache_size": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "chars_per_token": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "feedback_path": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Test-bed feedback file (stores raw text). null: off."
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "events_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "null: events.jsonl in the state directory ($WARDEN_STATE_DIR, else ~/.local/state/warden)"
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "keep": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "sensitive_information": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Sensitive information: per-entity actions, custom regexes, optional NER (detectors/sensitive.py).",
+      "properties": {
+        "entities": {
+          "type": "object",
+          "description": "Entity type (EMAIL, US_SOCIAL_SECURITY_NUMBER, AWS_ACCESS_KEY, a custom regex name, or SECRETS / PII / *) → block | mask | detect_only.",
+          "additionalProperties": {
+            "enum": [
+              "block",
+              "mask",
+              "detect_only"
+            ]
+          }
+        },
+        "regexes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "pattern"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_ -]{1,100}$"
+              },
+              "pattern": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "action": {
+                "enum": [
+                  "block",
+                  "mask",
+                  "detect_only"
+                ]
+              },
+              "flags": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "ner": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": {
+              "enum": [
+                "presidio"
+              ]
+            },
+            "language": {
+              "type": "string"
+            },
+            "min_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "entities": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "words": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Word filters: whole-word, case-insensitive, on normalized views.",
+      "properties": {
+        "managed": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "PROFANITY"
+            ]
+          }
+        },
+        "custom": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "action": {
+          "enum": [
+            "block",
+            "review",
+            "detect_only"
+          ]
+        }
+      }
+    },
+    "content_filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Content filters (detectors/content.py): per-category strength, judged by a classifier.",
+      "properties": {
+        "classifier": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "\"decision_model\" or the name of an entry in `models`"
+            },
+            {
+              "type": "object",
+              "required": [
+                "backend",
+                "format",
+                "url"
+              ],
+              "properties": {
+                "backend": {
+                  "enum": [
+                    "safety_model"
+                  ]
+                },
+                "format": {
+                  "enum": [
+                    "qwen3guard",
+                    "llama_guard",
+                    "granite_guardian"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "timeout_s": {
+                  "type": "number",
+                  "minimum": 0.1
+                },
+                "cooldown_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "api_key_env": {
+                  "type": "string"
+                },
+                "categories": {
+                  "type": "object"
+                },
+                "levels": {
+                  "type": "object"
+                },
+                "extra_body": {
+                  "type": "object"
+                },
+                "max_tokens": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          ]
+        },
+        "filters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "HATE": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NONE",
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "strength": {
+                      "enum": [
+                        "NONE",
+                        "LOW",
+                        "MEDIUM",
+                        "HIGH"
+                      ]
+                    },
+                    "action": {
+                      "enum": [
+                        "block",
+                        "review",
+                        "detect_only"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "INSULTS": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NONE",
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "strength": {
+                      "enum": [
+                        "NONE",
+                        "LOW",
+                        "MEDIUM",
+                        "HIGH"
+                      ]
+                    },
+                    "action": {
+                      "enum": [
+                        "block",
+                        "review",
+                        "detect_only"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "SEXUAL": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NONE",
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "strength": {
+                      "enum": [
+                        "NONE",
+                        "LOW",
+                        "MEDIUM",
+                        "HIGH"
+                      ]
+                    },
+                    "action": {
+                      "enum": [
+                        "block",
+                        "review",
+                        "detect_only"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "VIOLENCE": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NONE",
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "strength": {
+                      "enum": [
+                        "NONE",
+                        "LOW",
+                        "MEDIUM",
+                        "HIGH"
+                      ]
+                    },
+                    "action": {
+                      "enum": [
+                        "block",
+                        "review",
+                        "detect_only"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "MISCONDUCT": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NONE",
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "strength": {
+                      "enum": [
+                        "NONE",
+                        "LOW",
+                        "MEDIUM",
+                        "HIGH"
+                      ]
+                    },
+                    "action": {
+                      "enum": [
+                        "block",
+                        "review",
+                        "detect_only"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "PROMPT_ATTACK": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NONE",
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "strength": {
+                      "enum": [
+                        "NONE",
+                        "LOW",
+                        "MEDIUM",
+                        "HIGH"
+                      ]
+                    },
+                    "action": {
+                      "enum": [
+                        "block",
+                        "review",
+                        "detect_only"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "SELF_HARM": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NONE",
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "strength": {
+                      "enum": [
+                        "NONE",
+                        "LOW",
+                        "MEDIUM",
+                        "HIGH"
+                      ]
+                    },
+                    "action": {
+                      "enum": [
+                        "block",
+                        "review",
+                        "detect_only"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "confidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "low": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "medium": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "high": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "questions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "HATE": {
+              "type": "string"
+            },
+            "INSULTS": {
+              "type": "string"
+            },
+            "SEXUAL": {
+              "type": "string"
+            },
+            "VIOLENCE": {
+              "type": "string"
+            },
+            "MISCONDUCT": {
+              "type": "string"
+            },
+            "PROMPT_ATTACK": {
+              "type": "string"
+            },
+            "SELF_HARM": {
+              "type": "string"
+            }
+          }
+        },
+        "window_chars": {
+          "type": "integer",
+          "minimum": 200
+        },
+        "max_windows": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "denied_topics": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Denied topics (detectors/topics.py): one yes/no question per topic.",
+      "properties": {
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "definition"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "definition": {
+                "type": "string"
+              },
+              "examples": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "action": {
+                "enum": [
+                  "block",
+                  "review",
+                  "detect_only"
+                ]
+              },
+              "threshold": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "prefilter": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "the name of an entry in `models`"
+            },
+            {
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "min_similarity": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                },
+                "timeout_s": {
+                  "type": "number"
+                },
+                "api_key_env": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "grounding": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Contextual grounding and relevance at the output boundary (detectors/grounding.py).",
+      "properties": {
+        "classifier": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "\"decision_model\" or the name of an entry in `models`"
+            },
+            {
+              "type": "object",
+              "required": [
+                "backend",
+                "format",
+                "url"
+              ],
+              "properties": {
+                "backend": {
+                  "enum": [
+                    "safety_model"
+                  ]
+                },
+                "format": {
+                  "enum": [
+                    "qwen3guard",
+                    "llama_guard",
+                    "granite_guardian"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "timeout_s": {
+                  "type": "number",
+                  "minimum": 0.1
+                },
+                "cooldown_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "api_key_env": {
+                  "type": "string"
+                },
+                "categories": {
+                  "type": "object"
+                },
+                "levels": {
+                  "type": "object"
+                },
+                "extra_body": {
+                  "type": "object"
+                },
+                "max_tokens": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          ]
+        },
+        "grounding_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "relevance_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "action": {
+          "enum": [
+            "block",
+            "review",
+            "detect_only"
+          ]
+        },
+        "max_source_chars": {
+          "type": "integer",
+          "minimum": 200
+        }
+      }
+    },
+    "tool_calls": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tool-call policy and session taint (core/toolcall.py).",
+      "properties": {
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "match"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "match": {
+                "type": "string"
+              },
+              "decision": {
+                "enum": [
+                  "allow",
+                  "ask",
+                  "deny"
+                ]
+              },
+              "if_tainted": {
+                "enum": [
+                  "allow",
+                  "ask",
+                  "deny"
+                ]
+              }
+            }
+          }
+        },
+        "default": {
+          "enum": [
+            "allow",
+            "ask",
+            "deny"
+          ]
+        },
+        "min_overlap": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "taint_ttl_s": {
+          "type": "number",
+          "minimum": 60
+        }
+      }
+    },
+    "bedrock": {
+      "type": "object",
+      "required": [
+        "guardrail_id",
+        "guardrail_version",
+        "region"
+      ],
+      "additionalProperties": false,
+      "description": "Amazon Bedrock Guardrails as a remote detector (detectors/bedrock.py; [aws] extra).",
+      "properties": {
+        "guardrail_id": {
+          "type": "string"
+        },
+        "guardrail_version": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "endpoint_url": {
+          "type": "string"
+        }
+      }
+    },
+    "mode": {
+      "enum": [
+        "enforce",
+        "shadow"
+      ],
+      "description": "shadow: run every check, report the would-be decision under `shadow`, return allow."
+    },
+    "extends": {
+      "type": "string",
+      "description": "'default' (the packaged policy) or a policy file path, relative to this file. This policy is deep-merged over it: mappings merge, lists and scalars replace."
+    },
+    "models": {
+      "type": "object",
+      "description": "Named models, defined once and referenced by name from content_filters.classifier, grounding.classifier and denied_topics.prefilter. Override a field at run time with WARDEN_MODEL_<NAME>_URL / _MODEL / _FORMAT / _API_KEY_ENV.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "backend": {
+            "enum": [
+              "safety_model",
+              "embeddings"
+            ]
+          },
+          "format": {
+            "enum": [
+              "qwen3guard",
+              "llama_guard",
+              "granite_guardian"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "timeout_s": {
+            "type": "number",
+            "minimum": 0.1
+          },
+          "cooldown_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "api_key_env": {
+            "type": "string"
+          },
+          "categories": {
+            "type": "object"
+          },
+          "levels": {
+            "type": "object"
+          },
+          "extra_body": {
+            "type": "object"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "min_similarity": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

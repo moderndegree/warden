@@ -1,0 +1,10 @@
+warden
+Copyright 2026 the warden authors. Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes data derived from third-party works:
+
+warden/detectors/data/profanity_en.txt
+  Derived from "List of Dirty, Naughty, Obscene, and Otherwise Bad Words" (English list), by LDNOOBW contributors,
+  https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words (commit 5faf2ba).
+  Licensed under the Creative Commons Attribution 4.0 International License,
+  https://creativecommons.org/licenses/by/4.0/. Changes: 134 entries removed (see the file header).

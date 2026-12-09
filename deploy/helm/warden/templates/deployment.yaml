@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-warden
+  labels: {app.kubernetes.io/name: warden, app.kubernetes.io/instance: {{ .Release.Name }}}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {app.kubernetes.io/name: warden, app.kubernetes.io/instance: {{ .Release.Name }}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: warden, app.kubernetes.io/instance: {{ .Release.Name }}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      # warden refuses key and TLS files that anyone but their owner can read. Secret volume ownership is up to
+      # the kubelet, so an init container copies them into a memory-backed volume as uid 10001, mode 0600.
+      initContainers:
+        - name: secrets
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          command: ["python", "-c"]
+          args:
+            - |
+              import os, shutil
+              for src, dst in (("/in/keys/warden-keys.json", "keys.json"), ("/in/tls/tls.crt", "tls.crt"),
+                               ("/in/tls/tls.key", "tls.key"){{ if .Values.clientCASecret }}, ("/in/ca/ca.crt", "ca.crt"){{ end }}):
+                  fd = os.open("/run/secrets/warden/" + dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                  with open(src, "rb") as f, os.fdopen(fd, "wb") as out:
+                      shutil.copyfileobj(f, out)
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: keys, mountPath: /in/keys, readOnly: true}
+            - {name: tls, mountPath: /in/tls, readOnly: true}
+            - {name: secrets, mountPath: /run/secrets/warden}
+            {{- if .Values.clientCASecret }}
+            - {name: ca, mountPath: /in/ca, readOnly: true}
+            {{- end }}
+      containers:
+        - name: warden
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --keys=/run/secrets/warden/keys.json
+            - --tls-cert=/run/secrets/warden/tls.crt
+            - --tls-key=/run/secrets/warden/tls.key
+            - --rate={{ .Values.rate }}
+            {{- if .Values.clientCASecret }}
+            - --client-ca=/run/secrets/warden/ca.crt
+            {{- end }}
+            {{- if .Values.proxy }}
+            - --proxy={{ .Values.proxy }}
+            {{- end }}
+          ports: [{name: https, containerPort: 8750}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          readinessProbe: {httpGet: {path: /readyz, port: https, scheme: HTTPS}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /healthz, port: https, scheme: HTTPS}, periodSeconds: 30}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: secrets, mountPath: /run/secrets/warden, readOnly: true}
+            - {name: state, mountPath: /var/lib/warden}
+            {{- if .Values.policyConfigMap }}
+            - {name: policy, mountPath: /etc/warden, readOnly: true}
+            {{- end }}
+      volumes:
+        - {name: keys, secret: {secretName: {{ .Values.keysSecret }}, defaultMode: 0444}}
+        - {name: tls, secret: {secretName: {{ .Values.tlsSecret }}, defaultMode: 0444}}
+        - {name: secrets, emptyDir: {medium: Memory, sizeLimit: 1Mi}}
+        - {name: state, emptyDir: {}}
+        {{- if .Values.clientCASecret }}
+        - {name: ca, secret: {secretName: {{ .Values.clientCASecret }}}}
+        {{- end }}
+        {{- if .Values.policyConfigMap }}
+        - {name: policy, configMap: {name: {{ .Values.policyConfigMap }}}}
+        {{- end }}

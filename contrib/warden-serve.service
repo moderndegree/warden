@@ -1,0 +1,59 @@
+# systemd system unit for `warden serve` (the HTTP guard API), sandboxed.
+#
+# Install (as root):
+#   useradd --system --no-create-home --shell /usr/sbin/nologin warden
+#   python3 -m venv /opt/warden && /opt/warden/bin/pip install warden-guardrails
+#   install -d -m 755 /etc/warden            # optional: put guard.json (or a policy file) here
+#   install -d -m 700 /etc/warden/credentials
+#   umask 077 && python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > /etc/warden/credentials/token
+#   cp warden-serve.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now warden-serve
+#
+# Clients send "Authorization: Bearer <token>". The token reaches the service through LoadCredential (a read-only
+# copy only the service user can read); the file under /etc stays root-only.
+#
+# The bind is loopback. To serve other machines, bind one private address (--host 10.0.0.5); a public address
+# also needs --tls-cert/--tls-key. For several callers, use hashed keys (`warden keys`, then --keys) instead of one
+# token. See the README's Deploy section.
+[Unit]
+Description=warden guard API
+Documentation=https://github.com/moderndegree/warden
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=warden
+Group=warden
+Environment=WARDEN_CONFIG_DIR=/etc/warden WARDEN_STATE_DIR=/var/lib/warden
+StateDirectory=warden
+StateDirectoryMode=0700
+LoadCredential=token:/etc/warden/credentials/token
+ExecStart=/opt/warden/bin/warden serve --host 127.0.0.1 --port 8750 --token-file ${CREDENTIALS_DIRECTORY}/token
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+# Sandbox: read-only system, no home directories, no privileges, ordinary system calls only.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

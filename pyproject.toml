@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "warden-guardrails"
+version = "0.1.0rc2"
+description = "Self-hosted guardrails engine for AI agents: prompt-injection and exfiltration checks, secret and PII redaction, versioned policies, optional local decision model."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.11"
+authors = [{name = "Brian Lewis", email = "brian@moderndegree.com"}]
+dependencies = ["PyYAML>=6.0"]
+
+[project.optional-dependencies]
+re2 = ["google-re2>=1.1"]
+presidio = ["presidio-analyzer>=2.2"]
+aws = ["boto3>=1.34"]
+
+[project.urls]
+Homepage = "https://github.com/moderndegree/warden"
+Issues = "https://github.com/moderndegree/warden/issues"
+Changelog = "https://github.com/moderndegree/warden/blob/main/CHANGELOG.md"
+
+[project.scripts]
+warden = "warden.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["warden*"]
+
+[tool.setuptools.package-data]
+warden = ["defaults/*.json", "policy/schema.json", "detectors/data/*.txt", "integrations/opencode/*.js", "integrations/hermes/*.yaml"]
+"warden.testbed" = ["static/*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# pyflakes, syntax errors, bugbear, bandit (security), pyupgrade. CI runs `ruff check`.
+select = ["F", "E9", "B", "S", "UP"]
+ignore = ["B905"]                         # zip(strict=) would turn equal-by-construction pairs into crash paths
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]                        # fixtures hold fake secrets, asserts, temp paths
+"evals/**" = ["S"]
+"fuzz/**" = ["S"]

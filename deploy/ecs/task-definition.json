@@ -1,0 +1,31 @@
+{
+  "family": "warden",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": {"cpuArchitecture": "X86_64", "operatingSystemFamily": "LINUX"},
+  "executionRoleArn": "arn:aws:iam::ACCOUNT_ID:role/warden-execution",
+  "taskRoleArn": "arn:aws:iam::ACCOUNT_ID:role/warden-task",
+  "containerDefinitions": [
+    {
+      "name": "warden",
+      "image": "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/warden-guardrails:0.1.0rc2",
+      "essential": true,
+      "user": "10001",
+      "readonlyRootFilesystem": true,
+      "portMappings": [{"containerPort": 8750, "protocol": "tcp"}],
+      "entryPoint": ["sh", "-c"],
+      "command": ["umask 077 && mkdir -p /var/lib/warden/s && printf '%s' \"$WARDEN_KEYS\" > /var/lib/warden/s/keys.json && printf '%s' \"$TLS_CERT\" > /var/lib/warden/s/tls.crt && printf '%s' \"$TLS_KEY\" > /var/lib/warden/s/tls.key && exec warden serve --host 0.0.0.0 --port 8750 --keys /var/lib/warden/s/keys.json --tls-cert /var/lib/warden/s/tls.crt --tls-key /var/lib/warden/s/tls.key"],
+      "secrets": [
+        {"name": "WARDEN_KEYS", "valueFrom": "arn:aws:secretsmanager:REGION:ACCOUNT_ID:secret:warden/keys"},
+        {"name": "TLS_CERT", "valueFrom": "arn:aws:secretsmanager:REGION:ACCOUNT_ID:secret:warden/tls-cert"},
+        {"name": "TLS_KEY", "valueFrom": "arn:aws:secretsmanager:REGION:ACCOUNT_ID:secret:warden/tls-key"}
+      ],
+      "mountPoints": [{"sourceVolume": "state", "containerPath": "/var/lib/warden"}],
+      "logConfiguration": {"logDriver": "awslogs", "options": {"awslogs-group": "/ecs/warden", "awslogs-region": "REGION", "awslogs-stream-prefix": "warden"}}
+    }
+  ],
+  "volumes": [{"name": "state"}],
+  "_comment": "Put the task behind an internal NLB (TLS passthrough) or ALB (HTTPS target group). The task role needs bedrock:ApplyGuardrail only if the policy uses the bedrock detector; its endpoint must also be in network.allow."
+}

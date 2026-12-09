@@ -1,0 +1,6 @@
+name: warden-guard
+version: 0.2.0
+description: "Scan web and browser tool results with warden's content boundary before the model reads them. Quarantines prompt-injection payloads; flags suspicious pages."
+author: "warden"
+provides_hooks:
+  - transform_tool_result

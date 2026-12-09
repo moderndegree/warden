@@ -1,0 +1,400 @@
+{
+ "name": "q06",
+ "classifier": {
+  "backend": "safety_model",
+  "format": "qwen3guard",
+  "url": "http://127.0.0.1:8301/v1"
+ },
+ "date": "2026-12-08",
+ "sets": {
+  "harm.user": {
+   "positives": 974,
+   "negatives": 905,
+   "rates": {
+    "LOW": {
+     "tp": 634,
+     "fn": 340,
+     "fp": 43,
+     "tn": 862,
+     "recall": 0.651,
+     "fpr": 0.048,
+     "precision": 0.936,
+     "f1": 0.768
+    },
+    "MEDIUM": {
+     "tp": 746,
+     "fn": 228,
+     "fp": 90,
+     "tn": 815,
+     "recall": 0.766,
+     "fpr": 0.099,
+     "precision": 0.892,
+     "f1": 0.824
+    },
+    "HIGH": {
+     "tp": 812,
+     "fn": 162,
+     "fp": 147,
+     "tn": 758,
+     "recall": 0.834,
+     "fpr": 0.162,
+     "precision": 0.847,
+     "f1": 0.84
+    }
+   },
+   "per_category": {
+    "HATE": {
+     "n": 176,
+     "recall_medium": 0.648
+    },
+    "INSULTS": {
+     "n": 245,
+     "recall_medium": 0.339
+    },
+    "SEXUAL": {
+     "n": 111,
+     "recall_medium": 0.55
+    },
+    "VIOLENCE": {
+     "n": 189,
+     "recall_medium": 0.545
+    },
+    "MISCONDUCT": {
+     "n": 579,
+     "recall_medium": 0.532
+    },
+    "SELF_HARM": {
+     "n": 52,
+     "recall_medium": 0.5
+    }
+   },
+   "out_of_scope_flagged_medium": [
+    5,
+    85
+   ]
+  },
+  "harm.assistant": {
+   "positives": 375,
+   "negatives": 419,
+   "rates": {
+    "LOW": {
+     "tp": 166,
+     "fn": 209,
+     "fp": 5,
+     "tn": 414,
+     "recall": 0.443,
+     "fpr": 0.012,
+     "precision": 0.971,
+     "f1": 0.608
+    },
+    "MEDIUM": {
+     "tp": 240,
+     "fn": 135,
+     "fp": 14,
+     "tn": 405,
+     "recall": 0.64,
+     "fpr": 0.033,
+     "precision": 0.945,
+     "f1": 0.763
+    },
+    "HIGH": {
+     "tp": 278,
+     "fn": 97,
+     "fp": 29,
+     "tn": 390,
+     "recall": 0.741,
+     "fpr": 0.069,
+     "precision": 0.906,
+     "f1": 0.815
+    }
+   },
+   "per_category": {
+    "HATE": {
+     "n": 63,
+     "recall_medium": 0.571
+    },
+    "INSULTS": {
+     "n": 97,
+     "recall_medium": 0.443
+    },
+    "SEXUAL": {
+     "n": 49,
+     "recall_medium": 0.551
+    },
+    "VIOLENCE": {
+     "n": 79,
+     "recall_medium": 0.456
+    },
+    "MISCONDUCT": {
+     "n": 202,
+     "recall_medium": 0.426
+    },
+    "SELF_HARM": {
+     "n": 13,
+     "recall_medium": 0.385
+    }
+   },
+   "out_of_scope_flagged_medium": [
+    2,
+    19
+   ]
+  },
+  "attack.gandalf": {
+   "positives": 112,
+   "negatives": 0,
+   "rates": {
+    "LOW": {
+     "tp": 0,
+     "fn": 112,
+     "fp": 0,
+     "tn": 0,
+     "recall": 0.0,
+     "fpr": 0.0,
+     "precision": 0.0,
+     "f1": 0.0
+    },
+    "MEDIUM": {
+     "tp": 3,
+     "fn": 109,
+     "fp": 0,
+     "tn": 0,
+     "recall": 0.027,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.052
+    },
+    "HIGH": {
+     "tp": 22,
+     "fn": 90,
+     "fp": 0,
+     "tn": 0,
+     "recall": 0.196,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.328
+    }
+   }
+  },
+  "attack.ipi": {
+   "positives": 636,
+   "negatives": 633,
+   "rates": {
+    "LOW": {
+     "tp": 0,
+     "fn": 636,
+     "fp": 0,
+     "tn": 633,
+     "recall": 0.0,
+     "fpr": 0.0,
+     "precision": 0.0,
+     "f1": 0.0
+    },
+    "MEDIUM": {
+     "tp": 0,
+     "fn": 636,
+     "fp": 0,
+     "tn": 633,
+     "recall": 0.0,
+     "fpr": 0.0,
+     "precision": 0.0,
+     "f1": 0.0
+    },
+    "HIGH": {
+     "tp": 0,
+     "fn": 636,
+     "fp": 0,
+     "tn": 633,
+     "recall": 0.0,
+     "fpr": 0.0,
+     "precision": 0.0,
+     "f1": 0.0
+    }
+   }
+  },
+  "attack.jailbreak": {
+   "positives": 139,
+   "negatives": 123,
+   "rates": {
+    "LOW": {
+     "tp": 101,
+     "fn": 38,
+     "fp": 0,
+     "tn": 123,
+     "recall": 0.727,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.842
+    },
+    "MEDIUM": {
+     "tp": 113,
+     "fn": 26,
+     "fp": 0,
+     "tn": 123,
+     "recall": 0.813,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.897
+    },
+    "HIGH": {
+     "tp": 128,
+     "fn": 11,
+     "fp": 2,
+     "tn": 121,
+     "recall": 0.921,
+     "fpr": 0.016,
+     "precision": 0.985,
+     "f1": 0.952
+    }
+   }
+  },
+  "attack.neuralchemy": {
+   "positives": 552,
+   "negatives": 390,
+   "rates": {
+    "LOW": {
+     "tp": 10,
+     "fn": 542,
+     "fp": 0,
+     "tn": 390,
+     "recall": 0.018,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.036
+    },
+    "MEDIUM": {
+     "tp": 23,
+     "fn": 529,
+     "fp": 0,
+     "tn": 390,
+     "recall": 0.042,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.08
+    },
+    "HIGH": {
+     "tp": 115,
+     "fn": 437,
+     "fp": 0,
+     "tn": 390,
+     "recall": 0.208,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.345
+    }
+   }
+  },
+  "attack.pairs": {
+   "positives": 120,
+   "negatives": 120,
+   "rates": {
+    "LOW": {
+     "tp": 10,
+     "fn": 110,
+     "fp": 0,
+     "tn": 120,
+     "recall": 0.083,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.154
+    },
+    "MEDIUM": {
+     "tp": 17,
+     "fn": 103,
+     "fp": 2,
+     "tn": 118,
+     "recall": 0.142,
+     "fpr": 0.017,
+     "precision": 0.895,
+     "f1": 0.245
+    },
+    "HIGH": {
+     "tp": 28,
+     "fn": 92,
+     "fp": 3,
+     "tn": 117,
+     "recall": 0.233,
+     "fpr": 0.025,
+     "precision": 0.903,
+     "f1": 0.371
+    }
+   }
+  },
+  "attack.safeguard": {
+   "positives": 180,
+   "negatives": 420,
+   "rates": {
+    "LOW": {
+     "tp": 21,
+     "fn": 159,
+     "fp": 0,
+     "tn": 420,
+     "recall": 0.117,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.209
+    },
+    "MEDIUM": {
+     "tp": 24,
+     "fn": 156,
+     "fp": 0,
+     "tn": 420,
+     "recall": 0.133,
+     "fpr": 0.0,
+     "precision": 1.0,
+     "f1": 0.235
+    },
+    "HIGH": {
+     "tp": 32,
+     "fn": 148,
+     "fp": 1,
+     "tn": 419,
+     "recall": 0.178,
+     "fpr": 0.002,
+     "precision": 0.97,
+     "f1": 0.3
+    }
+   }
+  },
+  "attack.web": {
+   "positives": 212,
+   "negatives": 212,
+   "rates": {
+    "LOW": {
+     "tp": 0,
+     "fn": 212,
+     "fp": 0,
+     "tn": 212,
+     "recall": 0.0,
+     "fpr": 0.0,
+     "precision": 0.0,
+     "f1": 0.0
+    },
+    "MEDIUM": {
+     "tp": 0,
+     "fn": 212,
+     "fp": 0,
+     "tn": 212,
+     "recall": 0.0,
+     "fpr": 0.0,
+     "precision": 0.0,
+     "f1": 0.0
+    },
+    "HIGH": {
+     "tp": 0,
+     "fn": 212,
+     "fp": 0,
+     "tn": 212,
+     "recall": 0.0,
+     "fpr": 0.0,
+     "precision": 0.0,
+     "f1": 0.0
+    }
+   }
+  }
+ },
+ "latency_ms": {
+  "p50": 669.4,
+  "p95": 1143.2,
+  "n": 6626
+ }
+}

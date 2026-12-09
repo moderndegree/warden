@@ -1,0 +1,3 @@
+warden serves HTTPS on {{ .Release.Name }}-warden:{{ .Values.service.port }} (ClusterIP).
+Callers send `Authorization: Bearer <key>` (keys from secret {{ .Values.keysSecret }}).
+Session taint lives in an emptyDir per pod: with several replicas, route a session to one pod or accept per-pod taint.

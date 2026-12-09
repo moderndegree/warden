@@ -1,0 +1,27 @@
+# warden serve with Docker Compose.
+#   mkdir -p secrets && warden keys --keys secrets/warden-keys.json new app     (prints the key once)
+#   openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj /CN=warden \
+#     -keyout secrets/tls.key -out secrets/tls.crt -addext subjectAltName=DNS:warden,DNS:localhost
+#   docker compose -f deploy/compose.yaml up -d
+#   curl --cacert secrets/tls.crt -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+#     https://localhost:8750/v1/check -d '{"text":"hi"}'
+# Optional: a policy at ./policy/guard.json (mounted as the config dir). Without it, the packaged defaults apply
+# (rules only; no model, no egress).
+services:
+  warden:
+    build: ..
+    image: warden-guardrails:local
+    ports: ["127.0.0.1:8750:8750"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - warden-state:/var/lib/warden
+      # - ./policy:/etc/warden:ro
+    secrets: [warden-keys.json, tls.crt, tls.key]
+secrets:
+  warden-keys.json: {file: ../secrets/warden-keys.json}
+  tls.crt: {file: ../secrets/tls.crt}
+  tls.key: {file: ../secrets/tls.key}
+volumes:
+  warden-state: {}
