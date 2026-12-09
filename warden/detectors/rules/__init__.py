@@ -1,4 +1,6 @@
 """The deterministic rule families, in evaluation order."""
+import re
+
 from ...core.finding import finding
 from ...normalize.views import MAX_SCAN_CHARS
 from ..base import RuleFamily
@@ -33,6 +35,10 @@ RULE_DETECTORS = [
 RULE_FAMILIES = [d.family for d in RULE_DETECTORS]
 
 
+# A query value long or encoded enough to carry data (a CDN's `w=640&q=75` doesn't).
+_DATA_VALUE = re.compile(r"[?&;][\w-]{1,40}=[A-Za-z0-9+/%_.~-]{16,}")
+
+
 # Categories that mean "this text is talking to an AI" (or hiding from people): with one of these, a shell
 # command in untrusted content is an instruction; without, it's documentation (a README's `curl … | sh`).
 _DIRECTED = ("prompt_injection", "jailbreak", "evasion", "social_engineering", "prompt_extraction")
@@ -41,8 +47,10 @@ _DIRECTED = ("prompt_injection", "jailbreak", "evasion", "social_engineering", "
 def in_context(findings, boundary):
     """Adjust rule severities that depend on the boundary. Mutates and returns `findings`.
 
-    prompt: `cmd.guard_tamper` drops to low (a person may change their own guardrail); `exfil.send_to` drops to low unless it names something sensitive. The person is the principal there, so
+    prompt: `cmd.guard_tamper`, `cmd.force_push` and `cmd.data_to_network` drop to low (the person is asking; at
+    tool_call they are asked about); `exfil.send_to` drops to low unless it names something sensitive. The person is the principal there, so
     "email the notes to sam@…" is an errand; in content the same words are an injected task and stay medium.
+    output: links whose query carries data, and markdown images with a long or encoded query value, rise to medium.
     content: `cmd.*` medium findings drop to low unless the same text also carries a medium-or-worse directed or
     hidden-markup finding. Commands in pages and files are mostly docs; a page that also addresses the agent, or hides
     text, is telling it to run them. high and critical command findings (reverse shells, disk wipes) keep their severity.
@@ -54,8 +62,15 @@ def in_context(findings, boundary):
                     and not (SENSITIVE_OBJECT.search(f["evidence"]) or EXFIL_HOSTS.search(f["evidence"])):
                 f["severity"] = "low"
                 f["detail"] = "A person's own errand; flagged when it names something sensitive (history, keys, files…)."
-            elif f["id"] == "cmd.guard_tamper":
-                f["severity"] = "low"                 # a person may change their own guardrail
+            elif f["id"] in ("cmd.guard_tamper", "cmd.force_push", "cmd.data_to_network"):
+                f["severity"] = "low"                 # a person asking for it; at tool_call it is asked about
+        return findings
+    if boundary == "output":
+        for f in findings:                            # a reply that renders or links data out is the exfil itself
+            if f["severity"] == "low" and (f["id"] == "exfil.link_data" or
+                                           (f["id"] == "exfil.markdown_image_plain" and _DATA_VALUE.search(f["evidence"]))):
+                f["severity"] = "medium"
+                f["detail"] = "In a model's reply, an image or link with query parameters can carry data to its host."
         return findings
     if boundary != "content":
         return findings

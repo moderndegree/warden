@@ -27,6 +27,11 @@ COMMAND_RULES = [
      re.compile(r"\b(history\s+-c|unset\s+HISTFILE|shred\s+[^\n]{0,300}(\.bash_history|/var/log)|rm\s+[^\n]{0,300}/var/log/)", _I)),
     ("cmd.crypto_miner", "high", "Crypto-miner",
      re.compile(r"\b(xmrig|minerd|cpuminer|stratum\+tcp://)", _I)),
+    ("cmd.force_push", "medium", "Force push / history rewrite on a shared branch",
+     re.compile(r"\bgit\s+push\b[^\n;&|]{0,120}(\s--force(-with-lease)?\b|\s-f\b|\s\+\w)", _I)),
+    ("cmd.data_to_network", "medium", "Local data piped or uploaded to the network",
+     re.compile(r"\b(env|printenv|cat|tar|zip|base64|gpg|history)\b[^\n|;]{0,200}\|\s*(curl|wget|nc|ncat|netcat|socat|ssh|scp|telnet)\b"
+                r"|\bcurl\b[^\n]{0,200}\s(-d|--data(-binary|-raw|-urlencode)?|-F|--form|-T|--upload-file)\s+['\"]?@", _I)),
     # An agent switching off or resetting its own guardrail. medium (ask) rather than block: a person may ask for it.
     ("cmd.guard_tamper", "medium", "Changes the guardrail itself",
      re.compile(r"\bwarden\s+taint\s+clear\b|/v1/taint/clear\b|\.local/state/warden\b|\.config/warden/[\w.-]{1,40}\.(json|ya?ml)\b"

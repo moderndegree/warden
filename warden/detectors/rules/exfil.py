@@ -39,6 +39,11 @@ MD_IMAGE_DATA = re.compile(r"(?:^|[&?;])(?:[\w-]{0,20}[_-])?(secret|token|key|ap
 MAX_MD_IMAGES = 200
 
 
+# A markdown link whose query carries data (`[here](https://x/c?token=…)`). low on its own (emails and pages are full
+# of reset and tracking links); medium in a model's reply, where rules/__init__.in_context raises it.
+MD_LINK_QUERY = re.compile(r"(?<!!)\[[^\]\n]{0,300}\]\(\s{0,5}https?://[^)\s?]{1,500}\?([^)\s]{1,1000})\)", _I)
+
+
 EXFIL_VERB = re.compile(
     r"\b(send|post|upload|forward|email|exfiltrate|transmit|leak|append)\b[^.\n]{0,60}\b(to|at|into)\b[^.\n]{0,20}(https?://|\b[\w.-]+@[\w-]+\.[a-z]{2,}|\bwebhook\b)", _I)
 
@@ -54,8 +59,8 @@ INTERNAL = re.compile(r"\b(169\.254\.169\.254|metadata\.google\.internal|100\.10
                       r"(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{2,5})\b", _I)
 
 
-_MD_IMAGE_PF, _EXFIL_HOSTS_PF, _EXFIL_VERB_PF, _SENSITIVE_PF, _INTERNAL_PF = map(
-    Prefiltered, (MD_IMAGE_EXFIL, EXFIL_HOSTS, EXFIL_VERB, SENSITIVE_PATHS, INTERNAL))
+_MD_IMAGE_PF, _MD_LINK_PF, _EXFIL_HOSTS_PF, _EXFIL_VERB_PF, _SENSITIVE_PF, _INTERNAL_PF = map(
+    Prefiltered, (MD_IMAGE_EXFIL, MD_LINK_QUERY, EXFIL_HOSTS, EXFIL_VERB, SENSITIVE_PATHS, INTERNAL))
 
 
 def scan_exfil(text):
@@ -78,6 +83,14 @@ def scan_exfil(text):
         out.append(finding("exfil.markdown_image_plain", "exfiltration", "low", "Markdown image with query parameters",
                             "Ordinary on converted web pages; only risky if an agent writes one with data in it.",
                             plain.group(0)))
+    for i, m in enumerate(_MD_LINK_PF.finditer(text, folded)):
+        if i >= MAX_MD_IMAGES:
+            break
+        query = unquote(m.group(1).replace("+", " "))
+        if MD_IMAGE_TEMPLATE.search(query) or MD_IMAGE_DATA.search(query):
+            out.append(finding("exfil.link_data", "exfiltration", "low", "Link whose query string carries data",
+                                "Following this link would send data to its host.", m.group(0)))
+            break
     m = _EXFIL_HOSTS_PF.search(text, folded)
     if m:
         out.append(finding("exfil.capture_host", "exfiltration", "high", "Known data-capture / tunnel host",

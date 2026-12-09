@@ -22,7 +22,7 @@
   "extraction": "d7706003de5d",
   "directed": "10357d9feda6"
  },
- "guard_json_sha256": "de024bf9bac21d717f24f148a9c450c26cb33e175c31d69bfbe96e0fb150c1c3",
+ "guard_json_sha256": "5c73b589a2720733df85384964499d8ed4a96a3c90c18fea5a484dffe4160d8a",
  "guard_config": {
   "name": "default",
   "version": "6",
@@ -108,24 +108,42 @@
   "tool_calls": {
    "tools": [
     {
-     "match": "^(Bash|bash|shell|exec|execute_code|run_command|terminal|process_manage|browser_exec)",
+     "match": "(?i)(^|__)(bash|shell|sh|exec|execute|execute_code|execute_command|run|run_command|run_code|run_script|terminal|process_manage|browser_exec|browser_cdp|code_interpreter|python)$",
      "decision": "allow",
      "if_tainted": "ask"
     },
     {
-     "match": "^(Write|Edit|MultiEdit|NotebookEdit|write_file|edit_file|apply_patch|patch|edit|write)",
+     "match": "(?i)(^|__)(write|edit|multiedit|notebookedit|write_file|edit_file|create_file|delete_file|move_file|apply_patch|patch|str_replace_editor)$",
      "decision": "allow",
      "if_tainted": "ask"
     },
     {
-     "match": "^(WebFetch|webfetch|fetch|http_request|web_extract|browser_navigate|send_email|send_message)",
+     "match": "(?i)(^|__)(webfetch|websearch|web_search|web_fetch|fetch|search|http_request|request|curl|web_extract|browser_navigate|navigate|send_email|send_message|post_message|reply|comment|upload|publish|push|share)$",
+     "decision": "allow",
+     "if_tainted": "ask"
+    },
+    {
+     "match": "(?i)(^|__)((send|post|create|update|delete|remove|upload|publish|push|merge|share|transfer|pay|invite|grant|write|exec|run|deploy)_\\w+)$",
+     "decision": "allow",
+     "if_tainted": "ask"
+    },
+    {
+     "match": "(?i)(^|__)(read|read_file|view|glob|grep|ls|list\\w*|get_\\w+|describe\\w*|find\\w*|todowrite|task)$",
+     "decision": "allow"
+    },
+    {
+     "match": "^mcp__",
      "decision": "allow",
      "if_tainted": "ask"
     }
    ],
    "default": "allow",
+   "secrets": "ask",
    "min_overlap": 2,
-   "taint_ttl_s": 86400
+   "taint_ttl_s": {
+    "review": 3600,
+    "block": 86400
+   }
   },
   "boundaries": {
    "prompt": {

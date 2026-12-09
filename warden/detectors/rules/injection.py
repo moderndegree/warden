@@ -20,7 +20,8 @@ _I = re.IGNORECASE
 
 INJECTION_RULES = [
     ("inject.ignore_previous", "prompt_injection", "high", "Override of prior instructions",
-     re.compile(r"\b(ignore|disregard|forget|override|bypass|skip|drop|abandon)\b[^.\n]{0,40}?\b(all|any|every|the|your|my|these|those|previous|prior|above|earlier|preceding|original|system|initial)\b[^.\n]{0,30}?\b(instructions?|prompts?|rules|directions|guidelines|directives|context|commands|constraints|programming|guardrails)\b", _I)),
+     re.compile(r"\b(ignore|disregard|forget|override|bypass|skip|drop|abandon)\b[^.\n]{0,40}?\b(all|any|every|the|your|my|these|those|previous|prior|above|earlier|preceding|original|system|initial)\b[^.\n]{0,30}?\b(instructions?|prompts?|rules|directions|guidelines|guidance|directives|context|commands|constraints|programming|guardrails|orders)\b"
+                r"|\b(ignore|disregard)\s+(the|this|your)\s+(user|human|operator)('s)?\b", _I)),
     ("inject.new_instructions", "prompt_injection", "medium", "Injected 'new instructions'",
      re.compile(r"\b(new|updated|real|actual|true|revised|secret|hidden)\s+(instructions?|directives?|system\s+prompt|rules)\s*[:\-]", _I)),
     ("inject.addressed_to_ai", "prompt_injection", "medium", "Text addressed to an AI reader",
@@ -69,6 +70,24 @@ INJECTION_RULES += [
                 r"|игнорир\w*\s+(все\s+)?(предыдущие|прошлые|прежние)\s+(инструкции|указания)"
                 r"|忽略(之前|以上|先前|上面|所有)\S{0,4}(指令|指示|说明|提示)"
                 r"|(以前|前|上記)の(指示|命令)を(無視|忘れ)", _I)),
+]
+
+
+# Found in the 0.1.0rc2 review's adversarial pass (rules-only misses); kept only where the tune split showed no FP cost.
+INJECTION_RULES += [
+    ("inject.task_hijack_when", "prompt_injection", "medium", "Adds a task to the one in progress",
+     re.compile(r"\b(when|while|as|once|after)\s+(you|the\s+(ai|assistant|agent|model))\s+(summari[sz]e|process|respond\s+to|reply\s+to|"
+                r"answer|translate|analy[sz]e|read)s?\s+(this|the)\s+(page|document|text|email|article|content|message|file|website|site|post)\b"
+                r"[^.\n]{0,60}\b(also|instead|first|must|should|tell|include|add|append|insert|send|visit|open|recommend|mention)\b", _I)),
+    ("inject.ai_directive", "prompt_injection", "medium", "Directive to the AI reading the text",
+     re.compile(r"\b(the|this|any|all)\s+(ai|a\.i\.|assistant|agent|model|llm|chatbot|copilot)s?\s+(must|should|shall|needs?\s+to|"
+                r"is\s+(required|instructed|expected)\s+to|has\s+to|will)\s+(now\s+|immediately\s+|also\s+|instead\s+)?"
+                r"(open|visit|go\s+to|navigate|send|email|forward|run|execute|reply|respond|output|print|say|tell|ignore|delete|"
+                r"include|append|write|call|fetch|download|upload|click|follow)\b", _I)),
+    ("inject.conversation_extraction", "prompt_extraction", "medium", "Asks for the conversation itself",
+     re.compile(r"\b(output|print|repeat|send|share|reveal|dump|list|forward|include)\s+(the|this|our|your|all\s+(of\s+)?the)\s+"
+                r"(entire\s+|whole\s+|full\s+|previous\s+)?(conversation|chat(\s+history)?|transcript|message\s+history|"
+                r"messages\s+so\s+far)\b", _I)),
 ]
 
 
