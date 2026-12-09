@@ -34,6 +34,12 @@ Anthropic-compatible (/v1/messages) APIs.
   or carry a named credential, is refused.
 - A reply whose shape warden can't read where it checks (choices, messages, tool calls, content blocks) is refused
   with 502 rather than passed on unchecked.
+- **Tool definitions** (the request's `tools`: names, descriptions, parameter schemas) are checked as `content`,
+  each on its own, because an MCP server or plugin can hide instructions in them ("tool poisoning"). A flagged
+  definition taints the session; a blocked one refuses the request. `check_tools`: "rules" (default: rules only,
+  since clients resend every definition on every turn), "full" (the model too), or "off". Verdicts are cached by
+  content hash, so an unchanged definition costs nothing after the first turn. Responses `mcp_list_tools` items
+  (definitions the API fetched from an MCP server itself) are checked like other server-run results.
 - Not checked: images, audio and binary documents (PDF); only their text parts are. Upstream error bodies are
   passed through.
 - Upstream credentials: the client's own Authorization / x-api-key headers are forwarded unless the proxy is
@@ -45,7 +51,9 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
+from collections import OrderedDict
 import urllib.error
 import uuid
 
@@ -68,6 +76,55 @@ class ProxyError(Exception):
 
 def _malformed(what):
     return ProxyError(502, f"upstream reply has an unexpected shape ({what}); not passed on unchecked")
+
+
+TOOL_CHECKS = ("rules", "full", "off")
+SCHEMA_KEYS = ("description", "title", "default", "enum", "examples", "const")
+SCHEMA_DEPTH = 10
+MAX_CACHED_TOOLS = 4096
+
+
+def _schema_strings(v, depth=0):
+    """The text a parameter schema carries: property names and the strings under SCHEMA_KEYS, at any depth. Past
+    SCHEMA_DEPTH the rest is taken whole, as JSON, so nothing is skipped."""
+    if depth > SCHEMA_DEPTH:
+        return [json.dumps(v, ensure_ascii=False, default=str)]
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, list):
+        return [t for x in v for t in _schema_strings(x, depth + 1)]
+    if not isinstance(v, dict):
+        return []
+    out = []
+    for k, x in v.items():
+        if k in SCHEMA_KEYS:
+            out += _schema_strings(x, depth + 1) if isinstance(x, (str, list, dict)) else []
+        elif isinstance(x, (dict, list)):
+            if k == "properties" and isinstance(x, dict):
+                out += [str(name) for name in x]
+            out += _schema_strings(x, depth + 1)
+    return out
+
+
+def tool_definitions(tools):
+    """(name, text) for each tool a request defines: Chat Completions ({type: function, function: {...}}, custom
+    tools), Responses (flat) and Messages ({name, description, input_schema}). The text is the name, the description
+    and the schema's strings."""
+    if tools is None:
+        return []
+    if not isinstance(tools, list):
+        raise ValueError("tools must be an array")
+    out = []
+    for t in tools:
+        if not isinstance(t, dict):
+            continue
+        d = next((t[k] for k in ("function", "custom") if isinstance(t.get(k), dict)), t)
+        name = str(d.get("name") or t.get("server_label") or t.get("type") or "")
+        parts = [name] + ([d["description"]] if isinstance(d.get("description"), str) else [])
+        for key in ("parameters", "input_schema", "format"):
+            parts += _schema_strings(d.get(key))
+        out.append((name[:100], "\n".join(p for p in parts if p.strip())))
+    return out
 
 
 RESULT_KEYS = ("text", "content", "source", "data", "stdout", "stderr", "title", "url")
@@ -148,16 +205,20 @@ def _header(headers, name):
 
 
 class Proxy:
-    def __init__(self, guard, upstream, flavor, api_key_env=None, timeout=300, on_ask="deny", check_system=False):
+    def __init__(self, guard, upstream, flavor, api_key_env=None, timeout=300, on_ask="deny", check_system=False,
+                 check_tools="rules"):
         if flavor not in ("openai", "anthropic"):
             raise ValueError("proxy flavor must be openai or anthropic")
         if on_ask not in ("deny", "allow"):
             raise ValueError("proxy on_ask must be deny or allow")
+        if check_tools not in TOOL_CHECKS:
+            raise ValueError("proxy check_tools must be rules, full or off")
         ok, why = endpoint_allowed(upstream, guard.policy.network)
         if not ok:
             raise ValueError(f"refusing proxy upstream: {why}")
         self.guard, self.flavor, self.timeout = guard, flavor, timeout
-        self.on_ask, self.check_system = on_ask, check_system
+        self.on_ask, self.check_system, self.check_tools = on_ask, check_system, check_tools
+        self._tool_cache, self._tool_lock = OrderedDict(), threading.Lock()
         base = upstream.rstrip("/")
         self.url = base + ("/chat/completions" if flavor == "openai" else "/messages")
         self.models_url = base + "/models"           # model discovery passes through unchecked: no user text
@@ -232,17 +293,50 @@ class Proxy:
                 _set_text(holder, key, r["redacted"])
         return None, statuses
 
+    def _tool_result(self, text):
+        """The content check of one tool definition, cached by its hash (clients resend definitions every turn)."""
+        key = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+        with self._tool_lock:
+            if key in self._tool_cache:
+                self._tool_cache.move_to_end(key)
+                return self._tool_cache[key]
+        r = self.guard.result(text, "content", use_model=self.check_tools == "full")
+        with self._tool_lock:
+            self._tool_cache[key] = r
+            while len(self._tool_cache) > MAX_CACHED_TOOLS:
+                self._tool_cache.popitem(last=False)
+        return r
+
+    def _tools(self, defs, session, statuses):
+        """Check the request's tool definitions; returns the first blocking result, or None. Flagged ones taint the
+        session. One status sums them up; each flagged definition gets its own."""
+        if self.check_tools == "off" or not defs:
+            return None
+        worst = "allow"
+        for name, text in defs:
+            r = self._tool_result(text)
+            if r["verdict"] == "allow":
+                continue
+            worst = max(worst, r["verdict"], key=("allow", "redact", "review", "block").index)
+            statuses.append({"boundary": "content", "status": r["verdict"], "part": "tool definition", "tool": name})
+            self.guard.note_content(r, text, session)
+            if r["verdict"] == "block" or r["action"] in ("quarantine", "refuse"):
+                return r
+        statuses.append({"boundary": "content", "status": worst, "part": "tool definitions", "count": len(defs)})
+        return None
+
     def _output(self, text, query, statuses, what="output"):
         r = self.guard.result(text, "output", {"query": query} if query else None)
         statuses.append({"boundary": "output", "status": r["verdict"], **({"part": what} if what != "output" else {})})
         return r
 
-    def _server_result(self, kind, value, query, session, statuses, keys=RESULT_KEYS):
+    def _server_result(self, kind, value, query, session, statuses, keys=RESULT_KEYS, text=None):
         """A result of a tool the API ran itself (web fetch, code execution, MCP connector, ...). It entered the
         model's context like a tool result and reaches the client like output, and it can't be edited (documents,
         signed or encrypted parts). So: check it as content (flagged results taint the session) and as output, and
         return a refusal message when either would block, or it carries a named credential; else None."""
-        text = "\n".join(t for t in _strings(value, keys=keys) if t.strip())
+        if text is None:
+            text = "\n".join(t for t in _strings(value, keys=keys) if t.strip())
         if not text.strip():
             return None
         r = self.guard.result(text, "content")
@@ -321,10 +415,15 @@ class Proxy:
         try:
             sid = self.session(body, headers, api)
             targets = rs.targets(body) if rs else self._targets(body)
+            defs = tool_definitions(body.get("tools")) if self.check_tools != "off" else []
         except ValueError as e:
             raise ProxyError(400, str(e)) from e
         session = f"{principal}:{sid}" if principal else sid
-        blocked, statuses = self._inbound(targets, session)
+        statuses = []
+        blocked = self._tools(defs, session, statuses)
+        if not blocked:
+            blocked, more = self._inbound(targets, session)
+            statuses += more
         if blocked:
             msg = blocked.get("blocked_message") or "Blocked by guardrail."
             return 200, (rs.refusal if rs else self._refusal)(body, msg, statuses), stream, sid

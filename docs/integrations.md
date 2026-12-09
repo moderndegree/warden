@@ -180,6 +180,11 @@ session). Tool calls in a reply that warden would *ask* about are refused
 (`--proxy-ask allow` passes them, marked in the reply's `warden` statuses). Add `--proxy-check-system` when the
 application puts retrieved text in the system prompt.
 
+The request's tool definitions are checked as content too, because an MCP server or plugin can hide instructions
+in a description or a parameter schema. A flagged definition taints the session; a blocked one refuses the request.
+`--proxy-check-tools rules` (the default) uses rules only, since clients resend every definition each turn; `full`
+asks the model too; `off` skips them. Each definition's verdict is cached by its hash.
+
 ## Strands Agents
 
 ```python

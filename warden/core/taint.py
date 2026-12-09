@@ -48,8 +48,9 @@ _URL_HOST = re.compile(r"\b(?:https?|ftp|wss?)://(?:[^\s/@:]{1,256}(?::[^\s/@]{0
 _EMAIL = re.compile(r"\b[\w.+-]{1,64}@([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,8})\b", re.I)
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")       # "… to 203.0.113.5." counts
 _PATH = re.compile(r"(?:~|\$HOME|/home/[\w.-]{1,64}|/root)?/?(?<![\w.])\.(?:ssh/[\w.-]{1,64}|aws/credentials|kube/config|"
-                   r"docker/config\.json|netrc|git-credentials|npmrc|pypirc|env(?:\.\w{1,20})?)\b"
-                   r"|/etc/(?:shadow|sudoers|passwd)\b", re.I)
+                   r"docker/config\.json|netrc|git-credentials|npmrc|pypirc|env(?:\.\w{1,20})?|"
+                   r"cursor/mcp\.json|codeium/windsurf/mcp_config\.json)\b"
+                   r"|/etc/(?:shadow|sudoers|passwd)\b|\bclaude_desktop_config\.json\b", re.I)
 _HOME = re.compile(r"^(?:~|\$HOME|/home/[\w.-]+|/root)?/?", re.I)
 _SPACE = re.compile(r"\s+")
 

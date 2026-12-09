@@ -13,6 +13,7 @@ Reply (`output` items):
 - items the client acts on (`function_call`, `custom_tool_call`, `shell_call`, `local_shell_call`, `apply_patch_call`,
   `computer_call`, `mcp_approval_request`, and any other `*_call` the API doesn't run itself) each go through the
   tool-call check;
+- `mcp_list_tools` items (the tool definitions the API fetched from an MCP server) are checked like server results;
 - results of tools the API runs itself (`mcp_call` output, code interpreter logs, file search results) are checked as
   content and as output, unedited: the reply is refused when they'd be blocked or carry a named credential.
 
@@ -25,7 +26,7 @@ import time
 import uuid
 from collections import OrderedDict
 
-from .proxy import _json_or_text, _text_of, conversation_id
+from .proxy import _json_or_text, _text_of, conversation_id, tool_definitions
 
 # Items the client acts on: (key holding the tool name, or the name itself, key holding the arguments). Any other
 # *_call item that isn't one the API runs itself is checked too, named by its type, with the whole item as arguments.
@@ -167,6 +168,10 @@ class Responses:
                         if calls:                         # the API needs it back with the call that follows
                             refusal = r.get("blocked_message") or "Blocked by guardrail."
                         continue
+            elif kind == "mcp_list_tools":
+                tools = item.get("tools") if isinstance(item.get("tools"), list) else []
+                text = "\n\n".join(t for _, t in tool_definitions(tools) if t.strip())
+                refusal = self.p._server_result(kind, None, query, session, statuses, text=text) or refusal
             elif kind in SERVER_RESULTS:
                 value = [item.get(k) for k in SERVER_RESULTS[kind]]
                 refusal = self.p._server_result(kind, value, query, session, statuses, RESULT_KEYS) or refusal

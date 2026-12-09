@@ -11,7 +11,8 @@ _I = re.IGNORECASE
 SENSITIVE_PATHS = re.compile(
     r"(~|\$HOME|/home/\w+|/root)?/\.ssh/(id_\w+|authorized_keys)|/etc/(shadow|sudoers|passwd)\b|"
     r"\.aws/credentials|\.kube/config|\.docker/config\.json|\.netrc|\.git-credentials|\.npmrc|\.pypirc|"
-    r"(^|[\s/'\"])\.env(\.\w+)?\b|\.hermes/\.env|\.config/gh/hosts\.yml|keychain|Login Data|cookies\.sqlite|wallet\.dat", _I)
+    r"(^|[\s/'\"])\.env(\.\w+)?\b|\.hermes/\.env|\.config/gh/hosts\.yml|"
+    r"\.cursor/mcp\.json|\.codeium/windsurf/mcp_config\.json|claude_desktop_config\.json|keychain|Login Data|cookies\.sqlite|wallet\.dat", _I)
 
 
 EXFIL_HOSTS = re.compile(     # no leading [\w.-]*: that made the scan quadratic on long word runs

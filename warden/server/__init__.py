@@ -512,8 +512,8 @@ class _UnixServer(_Bounded, socketserver.ThreadingMixIn, socketserver.UnixStream
 
 def serve(host="127.0.0.1", port=8750, unix=None, policy=None, keys_file=None, token_file=None, tls_cert=None,
           tls_key=None, client_ca=None, rate=20.0, burst=40, proxy_url=None, proxy_flavor="openai",
-          proxy_key_env=None, proxy_on_ask="deny", proxy_check_system=False, proxy_max_body=MAX_PROXY_BODY,
-          max_connections=MAX_CONNECTIONS):
+          proxy_key_env=None, proxy_on_ask="deny", proxy_check_system=False, proxy_check_tools="rules",
+          proxy_max_body=MAX_PROXY_BODY, max_connections=MAX_CONNECTIONS):
     guard = Guard.from_policy(policy)
     keys = Keys.load(keys_file, token_file)
     mtls = bool(client_ca)
@@ -526,7 +526,7 @@ def serve(host="127.0.0.1", port=8750, unix=None, policy=None, keys_file=None, t
         if cls == "public" and not tls_cert:
             raise SystemExit(f"warden: {host} is a public address: serve TLS (--tls-cert, --tls-key)")
     px = Proxy(guard, proxy_url, proxy_flavor, proxy_key_env, on_ask=proxy_on_ask,
-               check_system=proxy_check_system) if proxy_url else None
+               check_system=proxy_check_system, check_tools=proxy_check_tools) if proxy_url else None
     handler = make_handler(guard, keys, RateLimit(rate, burst), px, proxy_max_body=proxy_max_body)
     telemetry.set_source("serve")
     if unix:

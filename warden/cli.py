@@ -128,6 +128,7 @@ def cmd_serve(args):
     serve(args.host, args.port, args.unix, args.policy, args.keys, args.token_file, args.tls_cert, args.tls_key,
           args.client_ca, args.rate, args.burst, args.proxy, args.proxy_flavor, args.proxy_key_env,
           proxy_on_ask=args.proxy_ask, proxy_check_system=args.proxy_check_system,
+          proxy_check_tools=args.proxy_check_tools,
           proxy_max_body=int(args.proxy_max_body_mib * (1 << 20)), max_connections=args.max_connections)
     return 0
 
@@ -275,6 +276,9 @@ def main(argv=None):
                         "or let it through, marked")
     p.add_argument("--proxy-check-system", action="store_true",
                    help="also check system/developer prompts as content (for apps that put retrieved text there)")
+    p.add_argument("--proxy-check-tools", choices=["rules", "full", "off"], default="rules",
+                   help="check the request's tool definitions as content: rules only (default), with the model too, "
+                        "or not at all")
     p.add_argument("--proxy-max-body-mib", type=float, default=8, metavar="MIB", help="proxy request size limit")
     p.add_argument("--max-connections", type=int, default=64, help="connections served at once; more are closed")
     p.set_defaults(fn=cmd_serve)

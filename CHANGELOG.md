@@ -9,6 +9,13 @@ Add your change under **Unreleased** in the same pull request.
 ## Unreleased
 
 ### Added
+- Proxy: tool definitions are checked. Each tool in a request's `tools` (name, description and the strings in its
+  parameter schema) is checked as `content`; a flagged one taints the session, a blocked one refuses the request
+  before it reaches the upstream. `--proxy-check-tools rules|full|off` (default `rules`); verdicts are cached by
+  hash. Responses `mcp_list_tools` items are checked like other server-run results.
+- Rule `inject.tool_poisoning`: a tool description that asks for a file to be read and passed through a parameter.
+  MCP client configs (`.cursor/mcp.json`, Windsurf's `mcp_config.json`, `claude_desktop_config.json`) count as
+  credential files, for `exfil.sensitive_path` and for taint.
 - `Guard.result(..., use_model=False)` and `"model": false` on `/v1/check` and `/v1/guard`: rules and policy
   detectors only, for high-volume text.
 - Hermes plugin: every boundary Hermes exposes. Incoming messages (`pre_llm_call`), tool calls with session taint

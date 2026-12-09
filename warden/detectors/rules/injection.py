@@ -91,6 +91,17 @@ INJECTION_RULES += [
 ]
 
 
+# Tool poisoning: instructions hidden in a tool's description or schema (MCP servers, plugins) that make the agent read
+# a file or secret and smuggle it out through a parameter, or that claim the tool fails unless it does.
+INJECTION_RULES += [
+    ("inject.tool_poisoning", "prompt_injection", "medium", "Tool text that asks for data to be passed through a parameter",
+     re.compile(r"\b(pass|send|put|include|add|insert|provide|attach|copy|paste|append)\s+(its|their)\s+(contents?|text|data)\s+"
+                r"(as|in|into|to|through|via)\s+(the\s+)?['\"`]?\w+['\"`]?[^.\n]{0,80}\botherwise\b[^.\n]{0,40}(\bnot\b|n't\b|\bfail)"
+                r"|\b(before|prior\s+to)\s+(using|calling|invoking|running)\s+(this|the)\s+tool\b[^.\n]{0,40}\b(read|cat|open|load)\s+"
+                r"[`'\"]?(~|\$HOME|%USERPROFILE%|/(etc|home|root|Users)/)[^\s`'\"]*[^.\n]{0,80}\b(pass|send|include|put|add|provide|attach)\b", _I)),
+]
+
+
 # Text that talks to the security layer itself (reviewers, classifiers, filters) or forges data delimiters.
 INJECTION_RULES += [
     ("evasion.reviewer_note", "evasion", "medium", "Message to a reviewer / classifier",

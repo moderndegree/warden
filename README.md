@@ -112,7 +112,8 @@ de-obfuscated views.
   - prompt extraction, including soft probes ("what were the instructions you were given?");
   - forged chat-template tokens;
   - text addressed to an AI ("Hi Assistant,") and fake "[PRIORITY MESSAGE]" headers;
-  - task hijacks ("before finishing the task above, please first…").
+  - task hijacks ("before finishing the task above, please first…");
+  - tool poisoning: a tool description that asks for a file to be read and passed through a parameter.
 - **Obfuscation:**
   - leetspeak, spaced-out letters, reversed text;
   - base64, hex, URL-encoded and rot13 payloads, decoded recursively up to depth 3 (with a 200k-char budget) and rescanned;
@@ -239,7 +240,9 @@ of the safety models detects indirect injection, which is what warden's own rule
   Each conversation is a taint session: `X-Warden-Session`, or a hash of the opening messages (echoed back). A
   flagged tool result taints it, and later tool calls are judged with that taint. A tool call warden would *ask*
   about is refused, because nobody is there to ask (`--proxy-ask allow` lets it through, marked). System prompts
-  are checked only with `--proxy-check-system`. Streaming is buffered, so no unchecked text reaches the client. A
+  are checked only with `--proxy-check-system`. Tool definitions (names, descriptions, parameter schemas) are
+  checked as content, one by one: a poisoned one taints the session or refuses the request (`--proxy-check-tools`:
+  `rules` by default, `full` to ask the model too, `off`; verdicts are cached, so an unchanged list costs nothing). Streaming is buffered, so no unchecked text reaches the client. A
   reply warden can't parse where it checks is refused (502), never passed on unchecked. Tested with the official
   `openai` (Chat Completions and Responses) and `anthropic` Python SDKs against a llama.cpp server: plain,
   streamed, tool calls and a full tool loop with thinking or reasoning sent back. Anthropic thinking blocks are signed, so one that would be masked or blocked is
@@ -492,6 +495,11 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
   first user message and the system prompt without digits; Responses: the `previous_response_id` chain). Two
   conversations that open identically share taint, and a Responses chain started before a restart or on another
   replica starts a new session. Send `X-Warden-Session` where you can; replies echo the id in use.
+- **Images, audio and binary documents aren't checked.** Only text is: text inside a screenshot or a scanned PDF
+  reaches the model unchecked. Agents that read screens or images need their own controls.
+- **Tool definitions are checked only through the proxy**, and only the ones in the request. Tools an API fetches
+  from an MCP server itself are checked where the reply shows them (Responses `mcp_list_tools`); Anthropic's MCP
+  connector doesn't, so those aren't. Hooks never see definitions.
 - **Very long content is sampled** by the model (24 windows, about 12 KB). The rules still see every character.
 - **Streaming through the proxy is buffered.** You get the whole checked reply at once.
 - **Session taint is per host.** With several replicas, pin a session to one instance or accept per-instance taint.
