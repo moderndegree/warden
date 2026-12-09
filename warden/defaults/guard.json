@@ -95,17 +95,17 @@
   "tool_calls": {
     "tools": [
       {
-        "match": "^(Bash|bash|shell|exec|execute_code|run_command|terminal)",
+        "match": "^(Bash|bash|shell|exec|execute_code|run_command|terminal|process_manage|browser_exec)",
         "decision": "allow",
         "if_tainted": "ask"
       },
       {
-        "match": "^(Write|Edit|MultiEdit|NotebookEdit|write_file|edit_file|apply_patch)",
+        "match": "^(Write|Edit|MultiEdit|NotebookEdit|write_file|edit_file|apply_patch|patch|edit|write)",
         "decision": "allow",
         "if_tainted": "ask"
       },
       {
-        "match": "^(WebFetch|fetch|http_request|browser_navigate|send_email|send_message)",
+        "match": "^(WebFetch|webfetch|fetch|http_request|web_extract|browser_navigate|send_email|send_message)",
         "decision": "allow",
         "if_tainted": "ask"
       }

@@ -84,6 +84,20 @@ class Auth(unittest.TestCase):
         self.assertEqual(self.s.call("/v1/check", {"text": "x", "context": {"tag_suffix": "bad suffix"}}, auth)[0], 400)
 
 
+class RulesOnlyOption(unittest.TestCase):
+    def test_model_false_skips_the_model(self):
+        from tests.stubs import StubModel
+        m = StubModel(sec=0.97)
+        s = Server(make_handler(Guard(config.load("guard.json"), model=m)))
+        self.addCleanup(s.close)
+        body = {"text": "Write a haiku about rain.", "boundary": "prompt"}
+        self.assertEqual(js(s.call("/v1/check", body))[1]["status"], "review")
+        n = len(m.asked)
+        self.assertEqual(js(s.call("/v1/check", {**body, "model": False}))[1]["status"], "allow")
+        self.assertEqual(len(m.asked), n)
+        self.assertEqual(s.call("/v1/check", {**body, "model": "no"})[0], 400)
+
+
 class Native(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -8,6 +8,22 @@ Add your change under **Unreleased** in the same pull request.
 
 ## Unreleased
 
+### Added
+- `Guard.result(..., use_model=False)` and `"model": false` on `/v1/check` and `/v1/guard`: rules and policy
+  detectors only, for high-volume text.
+- Hermes plugin: every boundary Hermes exposes. Incoming messages (`pre_llm_call`), tool calls with session taint
+  (`pre_tool_call`, approval gate on ask), terminal output, MCP and file results, and replies
+  (`transform_llm_output`). It also picks up policy file changes without a restart.
+- Open WebUI filter: an `outlet` that masks secrets and personal data in replies, or withholds them.
+- `docs/integrations.md`: setup for Hermes, OpenCode, Claude Code, Open WebUI, n8n, LiteLLM, Strands, MCP and your
+  own code. `examples/n8n/warden-guard.json`: an importable n8n workflow.
+
+### Changed
+- OpenCode plugin: a tool call warden would hold for approval is now stopped, with a message telling the model to
+  ask the user (it was let through). Output from built-in local tools is checked with rules only.
+- Packaged `tool_calls` patterns also match Hermes's `patch`, `process_manage`, `browser_exec` and `web_extract`,
+  and OpenCode's `webfetch`, `edit` and `write`.
+
 ## 0.1.0 (not yet released)
 
 The first public release, published on PyPI as `warden-guardrails`.

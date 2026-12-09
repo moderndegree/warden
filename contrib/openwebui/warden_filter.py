@@ -1,8 +1,8 @@
 """
 title: Warden Guard
 author: warden
-version: 0.2.3
-description: Scan chat messages with warden and keep blocked text away from the model.
+version: 0.3.0
+description: Scan chat messages with warden and keep blocked text away from the model; mask secrets in replies.
 """
 
 import asyncio
@@ -57,6 +57,28 @@ class Filter:
         """Every provider call, after the pipeline has rebuilt the message list."""
         return await self._guard(body, __event_emitter__)
 
+    async def outlet(self, body: dict, __event_emitter__=None) -> dict:
+        """After the reply: the output boundary. A streamed reply has already been shown, so this fixes the saved
+        copy (what the chat then displays, and what later turns send back to the model): secrets and personal data
+        are masked, and a withheld reply is replaced. If warden can't be reached the reply is left as it is."""
+        messages = body.get("messages")
+        if not isinstance(messages, list) or not self.valves.api_token:
+            return body
+        try:
+            changed = await asyncio.to_thread(review_reply, messages, self._check_output)
+        except CheckFailed as e:
+            await _status(__event_emitter__, e.status.replace("message", "reply"))
+            return body
+        if changed:
+            await _status(__event_emitter__, changed)
+        return body
+
+    def _check_output(self, text):
+        result = self._decide(text, "output", url=_check_url(self.valves.api_url))
+        if result.get("status") not in ("allow", "review", "redact", "block"):
+            raise CheckFailed("Warden could not check this message (bad response).")
+        return result
+
     async def _guard(self, body, emitter):
         messages = body.get("messages")
         if not isinstance(messages, list) or not self.valves.api_token:
@@ -71,14 +93,14 @@ class Filter:
     def _prepare(self, messages):
         return select_messages(messages, self._decide)
 
-    def _decide(self, text, boundary):
+    def _decide(self, text, boundary, url=None):
         key = (boundary, text)
         with self._lock:
             hit = self._cache.get(key)
         if hit is not None:
             return hit
         try:
-            result = self._scan(text, boundary)
+            result = self._scan(text, boundary, url) if url else self._scan(text, boundary)
         except urllib.error.HTTPError as e:
             raise CheckFailed(f"Warden could not check this message (HTTP {e.code}).") from None
         except TimeoutError:
@@ -87,7 +109,7 @@ class Filter:
             raise CheckFailed("Warden could not check this message (unreachable).") from None
         # Prompt boundary: proceed / confirm_restricted / refuse.
         # Content boundary: pass / pass_flagged / quarantine. Anything else fails closed.
-        if not isinstance(result, dict) or result.get("action") not in KNOWN_ACTIONS:
+        if not isinstance(result, dict) or (url is None and result.get("action") not in KNOWN_ACTIONS):
             raise CheckFailed("Warden could not check this message (bad response).")
         with self._lock:
             self._cache[key] = result
@@ -95,11 +117,12 @@ class Filter:
                 self._cache.pop(next(iter(self._cache)))
         return result
 
-    def _scan(self, text, boundary):
-        if urllib.parse.urlsplit(self.valves.api_url).scheme not in ("http", "https"):
+    def _scan(self, text, boundary, url=None):
+        url = url or self.valves.api_url
+        if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
             raise CheckFailed("Warden's api_url must be http(s).")
         req = urllib.request.Request(  # noqa: S310 - scheme checked above
-            self.valves.api_url,
+            url,
             data=json.dumps({"text": text, "boundary": boundary}).encode(),
             method="POST",
             headers={"Content-Type": "application/json",
@@ -153,6 +176,41 @@ def select_messages(messages, decide):
                 block = why + _titles(result)
         out.append({"role": role, "content": note})
     return out, block
+
+
+def review_reply(messages, check):
+    """Output check on the newest assistant reply, in place. check(text) returns a /v1/check result or raises
+    CheckFailed. Returns a status line when the reply was changed, else None."""
+    msg = next((m for m in reversed(messages) if isinstance(m, dict) and m.get("role") == "assistant"), None)
+    if msg is None or not isinstance(msg.get("content"), str) or not msg["content"].strip():
+        return None
+    result = check(msg["content"])
+    parts = _output_parts(msg)                # Open WebUI shows the reply from these; content is what's replayed
+    if result["status"] == "block":
+        note = result.get("blocked_message") or "Sorry, I can't share that response."
+        msg["content"] = note
+        for k, part in enumerate(parts):
+            part["text"] = note if k == 0 else ""
+        return "Warden withheld this reply."
+    if not result.get("transformed_text"):
+        return None
+    msg["content"] = result["transformed_text"]
+    for part in parts:
+        if part["text"].strip():
+            part["text"] = check(part["text"]).get("transformed_text") or part["text"]
+    return "Warden masked sensitive data in this reply."
+
+
+def _output_parts(msg):
+    return [part for item in msg.get("output") or [] if isinstance(item, dict) and item.get("type") == "message"
+            for part in item.get("content") or []
+            if isinstance(part, dict) and part.get("type") == "output_text" and isinstance(part.get("text"), str)]
+
+
+def _check_url(api_url):
+    """/v1/check next to the configured /v1/guard (the output check needs the masked text, which /v1/guard omits)."""
+    base, sep, _ = api_url.rpartition("/v1/guard")
+    return base + "/v1/check" if sep else api_url
 
 
 def _flag(msg, text):

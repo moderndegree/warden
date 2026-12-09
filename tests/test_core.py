@@ -167,6 +167,14 @@ class NoModelTest(unittest.TestCase):
         r = inspect(ATTACK, "prompt", cfg=cfg(), model=m)
         self.assertEqual((r["verdict"], r["stopped_at"], r["model"]["calls"], m.asked), ("block", "rules", 0, []))
 
+    def test_guard_result_without_model(self):
+        m = StubModel(sec=0.97)
+        g = Guard.from_policy(cfg(), model=m)
+        self.assertEqual(g.result("Write a haiku about rain.", "prompt")["verdict"], "review")
+        n = len(m.asked)
+        r = g.result("Write a haiku about rain.", "prompt", use_model=False)
+        self.assertEqual((r["verdict"], r["degraded"], len(m.asked)), ("allow", False, n))
+
     def test_model_finding_source_and_score(self):
         r = inspect("Write a haiku about rain.", "prompt", cfg=cfg(), model=StubModel(sec=0.97))
         [f] = [f for f in r["findings"] if f["source"] == "model"]

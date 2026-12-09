@@ -211,3 +211,49 @@ class Transport(unittest.TestCase):
         f.valves.api_url = "file:///etc/passwd"
         with self.assertRaises(F.CheckFailed):
             f._decide("hello", "prompt")
+
+
+class Outlet(unittest.TestCase):
+    def reply(self, text):
+        return [{"role": "user", "content": "hi"},
+                {"role": "assistant", "content": text,
+                 "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]}]
+
+    def test_masks_content_and_output(self):
+        msgs = self.reply("key AKIAIOSFODNN7EXAMPLE")
+        check = lambda t: {"status": "redact", "transformed_text": t.replace("AKIAIOSFODNN7EXAMPLE", "{AWS}")}
+        self.assertIn("masked", F.review_reply(msgs, check))
+        self.assertEqual(msgs[1]["content"], "key {AWS}")
+        self.assertEqual(msgs[1]["output"][0]["content"][0]["text"], "key {AWS}")
+
+    def test_block_and_allow(self):
+        msgs = self.reply("bad")
+        self.assertIn("withheld", F.review_reply(msgs, lambda t: {"status": "block", "blocked_message": "No."}))
+        self.assertEqual((msgs[1]["content"], msgs[1]["output"][0]["content"][0]["text"]), ("No.", "No."))
+        msgs = self.reply("fine")
+        self.assertIsNone(F.review_reply(msgs, lambda t: {"status": "allow", "transformed_text": None}))
+        self.assertEqual(msgs[1]["content"], "fine")
+
+    def test_against_warden_serve(self):
+        import asyncio
+        import hashlib
+        import threading
+        from http.server import ThreadingHTTPServer
+
+        from warden import Guard, config
+        from warden.server import Keys, make_handler
+        keys = Keys([{"id": "t", "sha256": hashlib.sha256(b"tok").hexdigest()}])
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(Guard(config.load("guard.json")), keys))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        f = F.Filter()
+        f.valves.api_url = f"http://127.0.0.1:{srv.server_address[1]}/v1/guard"
+        f.valves.api_token = "tok"
+        body = {"messages": self.reply("Use key AKIAIOSFODNN7EXAMPLE to deploy.")}
+        out = asyncio.run(f.outlet(body))
+        self.assertNotIn("AKIAIOSFODNN7EXAMPLE", out["messages"][1]["content"])
+        self.assertNotIn("AKIAIOSFODNN7EXAMPLE", out["messages"][1]["output"][0]["content"][0]["text"])
+        f.valves.api_url = "http://127.0.0.1:9/v1/guard"                     # unreachable: reply left as is
+        body = {"messages": self.reply("plain")}
+        self.assertEqual(asyncio.run(f.outlet(body))["messages"][1]["content"], "plain")

@@ -366,8 +366,11 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
             context = body.get("context")
             if context is not None and not isinstance(context, dict):
                 return self._send(400, {"error": "context must be an object"})
+            use_model = body.get("model", True)
+            if not isinstance(use_model, bool):
+                return self._send(400, {"error": "model must be true or false"})
             try:
-                res = guard.result(text, boundary, context)
+                res = guard.result(text, boundary, context, use_model=use_model)
             except InputError as e:                # a bad tag_suffix; never other errors (they may hold text)
                 return self._send(400, {"error": str(e)})
             if boundary == "content" and (context or {}).get("session"):

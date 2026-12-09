@@ -207,6 +207,9 @@ of the safety models detects indirect injection, which is what warden's own rule
 **HTTP service.** `warden serve` binds `127.0.0.1:8750`.
 - **Routes:** `/v1/check` (verdict), `/v1/tool_call`, `/v1/guard` (Open WebUI filter),
   `/guardrail/{id}/version/{v}/apply` (Bedrock ApplyGuardrail-compatible), `/healthz`, `/readyz`.
+- **`/v1/check` and `/v1/guard` body:** `{"text", "boundary", "context"?, "model"?}`. `"model": false` runs rules
+  and policy detectors only (about a millisecond), for high-volume text such as file reads. `context.session`
+  on a content check taints that session when the text is flagged.
 - **With `--proxy URL`:** it's also a guarding proxy for `/v1/chat/completions` and `/v1/messages`. It checks the
   prompt, tool results and the reply. Streaming is buffered, so no unchecked text reaches the client.
 - **Binding rules:**
@@ -228,6 +231,8 @@ a cosign-signed image (`.github/workflows/release.yml`).
 
 ## Integrations
 
+Setup for each, with what it covers: [docs/integrations.md](docs/integrations.md).
+
 | Where | How |
 |---|---|
 | Claude Code | `warden hook claude-code` on UserPromptSubmit, PreToolUse and PostToolUse ([warden/integrations/claude_code.py](warden/integrations/claude_code.py)) |
@@ -235,8 +240,9 @@ a cosign-signed image (`.github/workflows/release.yml`).
 | Strands Agents | `Agent(hooks=[WardenHooks()])` from `warden.integrations.strands` |
 | LiteLLM proxy | `warden.integrations.litellm.WardenGuardrail` (custom guardrail) |
 | OpenCode | `warden/integrations/opencode/warden.js` (talks to `warden serve`) |
-| Hermes | `warden/integrations/hermes/` plugin |
-| Open WebUI | `contrib/openwebui/warden_filter.py` (global filter, posts to `/v1/guard`) |
+| Hermes | `warden/integrations/hermes/` plugin (prompt, tool calls, tool and terminal output, replies) |
+| Open WebUI | `contrib/openwebui/warden_filter.py` (global filter: messages on the way in, replies on the way out) |
+| n8n | `examples/n8n/warden-guard.json` (an HTTP Request node on `/v1/check`, then a branch) |
 | An agent with a shell | the skill in `skill/warden/SKILL.md` (uses `warden scan` and `warden redact`) |
 
 **Tool calls and session taint.** Once a session has read flagged content, shell, write and network tools need

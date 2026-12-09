@@ -45,10 +45,12 @@ class Guard:
                     self._model = None       # endpoint refused: let the pipeline build (and report) it per call
         return self._model
 
-    def result(self, text, boundary="prompt", context=None):
-        """The full result dict (the format `warden scan` prints)."""
+    def result(self, text, boundary="prompt", context=None, use_model=True):
+        """The full result dict (the format `warden scan` prints). use_model=False: rules and policy detectors only
+        (about a millisecond), for high-volume text such as terminal output."""
         res = None
-        for ev in events(text, boundary, self.policy, self._backend(), True, False, context):
+        model = self._backend() if use_model else None
+        for ev in events(text, boundary, self.policy, model, use_model, False, context):
             if ev["type"] == "result":
                 res = ev["result"]
         return res
