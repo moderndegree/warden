@@ -1677,7 +1677,8 @@
             "additionalProperties": false,
             "properties": {
               "match": {
-                "type": "string"
+                "type": "string",
+                "description": "regex searched in the tool name; the first matching entry decides"
               },
               "decision": {
                 "enum": [
@@ -1708,8 +1709,35 @@
           "minimum": 1
         },
         "taint_ttl_s": {
-          "type": "number",
-          "minimum": 60
+          "description": "seconds a session stays tainted after its last flagged read; a number, or per worst status",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 60
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "review": {
+                  "type": "number",
+                  "minimum": 60
+                },
+                "block": {
+                  "type": "number",
+                  "minimum": 60
+                }
+              }
+            }
+          ]
+        },
+        "secrets": {
+          "enum": [
+            "allow",
+            "ask",
+            "deny"
+          ],
+          "description": "decision for a call whose arguments carry a secret (deny once the session is tainted)"
         }
       }
     },

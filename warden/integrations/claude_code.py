@@ -62,8 +62,7 @@ def decide(event, guard=None):
         if not text.strip():
             return None
         r = guard.result(text, "content")
-        from ..core.toolcall import note_content
-        note_content(r, text, event.get("session_id"))
+        guard.note_content(r, text, event.get("session_id"))
         if r["verdict"] == "allow":
             return None
         note = NOTE.format(what=f"{event.get('tool_name', 'tool')} result", why=_why(r))

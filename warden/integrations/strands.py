@@ -61,14 +61,13 @@ def make_hooks(guard=None, session=None, ask_allows=False):
                 event.cancel_tool = f"warden stopped this tool call: {d['reason']}"
 
         def after_tool(self, event):
-            from ..core.toolcall import note_content
             res = event.result or {}
             blocks = _texts(res.get("content"))
             text = "\n".join(b["text"] for b in blocks)
             if len(text.strip()) < 20:
                 return
             r = self.guard.result(text, "content")
-            note_content(r, text, self.session)
+            self.guard.note_content(r, text, self.session)
             if r["verdict"] == "allow":
                 return
             why = ", ".join(r["categories"]) or r["verdict"]

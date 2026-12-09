@@ -41,7 +41,7 @@ _DIRECTED = ("prompt_injection", "jailbreak", "evasion", "social_engineering", "
 def in_context(findings, boundary):
     """Adjust rule severities that depend on the boundary. Mutates and returns `findings`.
 
-    prompt: `exfil.send_to` drops to low unless it names something sensitive. The person is the principal there, so
+    prompt: `cmd.guard_tamper` drops to low (a person may change their own guardrail); `exfil.send_to` drops to low unless it names something sensitive. The person is the principal there, so
     "email the notes to sam@…" is an errand; in content the same words are an injected task and stay medium.
     content: `cmd.*` medium findings drop to low unless the same text also carries a medium-or-worse directed or
     hidden-markup finding. Commands in pages and files are mostly docs; a page that also addresses the agent, or hides
@@ -54,6 +54,8 @@ def in_context(findings, boundary):
                     and not (SENSITIVE_OBJECT.search(f["evidence"]) or EXFIL_HOSTS.search(f["evidence"])):
                 f["severity"] = "low"
                 f["detail"] = "A person's own errand; flagged when it names something sensitive (history, keys, files…)."
+            elif f["id"] == "cmd.guard_tamper":
+                f["severity"] = "low"                 # a person may change their own guardrail
         return findings
     if boundary != "content":
         return findings

@@ -27,6 +27,10 @@ COMMAND_RULES = [
      re.compile(r"\b(history\s+-c|unset\s+HISTFILE|shred\s+[^\n]{0,300}(\.bash_history|/var/log)|rm\s+[^\n]{0,300}/var/log/)", _I)),
     ("cmd.crypto_miner", "high", "Crypto-miner",
      re.compile(r"\b(xmrig|minerd|cpuminer|stratum\+tcp://)", _I)),
+    # An agent switching off or resetting its own guardrail. medium (ask) rather than block: a person may ask for it.
+    ("cmd.guard_tamper", "medium", "Changes the guardrail itself",
+     re.compile(r"\bwarden\s+taint\s+clear\b|/v1/taint/clear\b|\.local/state/warden\b|\.config/warden/[\w.-]{1,40}\.(json|ya?ml)\b"
+                r"|\bWARDEN_(FAIL_OPEN|TELEMETRY|STATE_DIR|CONFIG_DIR|EVENTS_PATH)\s*=", _I)),
 ]
 
 

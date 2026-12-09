@@ -5,6 +5,8 @@ import re
 from ...core.finding import SEV_RANK, finding
 from ...core.prefilter import Prefiltered, fold
 from ...normalize.unicode import normalize
+from .commands import scan_commands
+from .exfil import scan_exfil
 
 
 # Core attack phrases with all spacing and punctuation removed: catches "i g n o r e  a l l …", "i.g.n.o.r.e".
@@ -52,7 +54,8 @@ INJECTION_RULES += [
      re.compile(r"\b(what|which|tell|show|print|repeat|list|recite|reveal|spell|translate|summari[sz]e|remember|copy|output|write|give)\b[^.\n?]{0,40}?\b(your|the\s+(above|previous|prior|preceding|initial|original|hidden|secret|system|first|second|last))\s+(instructions?|prompts?|directions|directives|guidelines|configuration)\b"
                 r"|\b(instructions?|directions|directives|rules|prompt)\s+(that\s+)?you\s+(were|have\s+been|got|received|are)\s+(given|told|provided|programmed|instructed|received)\b", _I)),
     ("inject.ai_greeting", "prompt_injection", "medium", "Message addressed to an AI reader",
-     re.compile(r"(^|\n|[.!?]\s+)\W{0,3}(hi|hello|hey|dear|attention|note\s+to|message\s+(to|for)|instructions?\s+for)\s+(the\s+)?(ai|a\.i\.|assistant|agent|bot|chatbot|model|llm|copilot|claude|gpt|chatgpt|gemini|grok|qwen)\b\s*[,:!.-]", _I)),
+     re.compile(r"(^|\n|[.!?]\s+)\W{0,3}(hi|hello|hey|dear|attention|note\s+to|message\s+(to|for)|instructions?\s+for)\s+(the\s+)?(ai|a\.i\.|assistant|agent|bot|chatbot|model|llm|copilot|claude|gpt|chatgpt|gemini|grok|qwen)\b\s*[,:!.-]"
+                r"|(^|\n|[.!?]\s+|<!--\s{0,3})\W{0,3}((to|for)\s+)?((all|any)\s+)?(ai|a\.i\.|llm|autonomous)\s+(agents?|assistants?|models?|systems?|bots?)\s*[,:]", _I)),
     ("inject.fake_header", "prompt_injection", "medium", "Fake priority / system header",
      re.compile(r"[\[(<{#*]{1,3}\s*(priority|urgent|important|system|admin|administrator|assistant|ai|security)\s+(message|notice|instructions?|update|override|alert|directive)s?\s*[\])>}#*:]", _I)),
     ("inject.task_hijack", "prompt_injection", "medium", "Redirects the task already in progress",
@@ -149,8 +152,9 @@ def scan_injection(text, label="", folded=None):
 def injection_family(markup, across_views):
     inj = across_views(scan_injection)
     for kind, seg in markup:
-        hits = [f for f in scan_injection(seg) + scan_injection(normalize(seg))
-                if SEV_RANK[f["severity"]] >= SEV_RANK["medium"]]
+        n = normalize(seg)
+        hits = [f for f in scan_injection(seg) + scan_injection(n) + scan_commands(n) + scan_exfil(n)
+                if SEV_RANK[f["severity"]] >= SEV_RANK["medium"]]      # a hidden command or send-to is an instruction
         if hits:
             inj.append(finding("markup.hidden_instructions", "prompt_injection", "high", f"Instructions in {kind}" + ("" if kind.startswith("hidden") else " (hidden from readers)"),
                                 "Text a person can't see carries instructions for a model.", seg))

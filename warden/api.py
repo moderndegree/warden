@@ -66,5 +66,15 @@ class Guard:
         from .core.toolcall import check_tool_call
         return check_tool_call(self, tool_name, tool_input, session)
 
+    def note_content(self, result, text, session):
+        """After a `content` check: a flagged result taints `session` (core/taint.py)."""
+        from .core.toolcall import note_content, taint_store
+        note_content(result, text, session, taint_store(self))
+
+    def clear_taint(self, session):
+        """Forget a session's taint (after a person has reviewed it). True when there was something to forget."""
+        from .core.toolcall import taint_store
+        return taint_store(self).clear(session)
+
     async def acheck(self, text, boundary="prompt", context=None):
         return await asyncio.to_thread(self.check, text, boundary, context)

@@ -91,28 +91,46 @@
     "action": "block",
     "max_source_chars": 6000
   },
-  "_tool_calls_comment": "Tool calls (the tool_call boundary): decision per tool-name regex, stricter once the session is tainted (it read content that was flagged). Arguments that repeat text from flagged content (min_overlap 8-word shingles) are denied. Integrations (Claude Code PreToolUse, Strands, OpenCode) call this.",
+  "_tool_calls_comment": "Tool calls (the tool_call boundary). The FIRST tools entry whose match (a regex searched in the tool name) matches decides; if_tainted applies once the session has read flagged content. MCP tools are named mcp__server__tool, hence the (^|__) prefix. Secrets in the arguments: ask, deny when tainted. Arguments that repeat a URL host, email, IP, credential path or command from flagged content, or min_overlap 8-word shingles of it, are denied. Taint lasts taint_ttl_s after the last flagged read, per worst status. Integrations (Claude Code PreToolUse, Strands, OpenCode, Hermes, MCP, the proxy) call this.",
   "tool_calls": {
     "tools": [
       {
-        "match": "^(Bash|bash|shell|exec|execute_code|run_command|terminal|process_manage|browser_exec)",
+        "match": "(?i)(^|__)(bash|shell|sh|exec|execute|execute_code|execute_command|run|run_command|run_code|run_script|terminal|process_manage|browser_exec|browser_cdp|code_interpreter|python)$",
         "decision": "allow",
         "if_tainted": "ask"
       },
       {
-        "match": "^(Write|Edit|MultiEdit|NotebookEdit|write_file|edit_file|apply_patch|patch|edit|write)",
+        "match": "(?i)(^|__)(write|edit|multiedit|notebookedit|write_file|edit_file|create_file|delete_file|move_file|apply_patch|patch|str_replace_editor)$",
         "decision": "allow",
         "if_tainted": "ask"
       },
       {
-        "match": "^(WebFetch|webfetch|fetch|http_request|web_extract|browser_navigate|send_email|send_message)",
+        "match": "(?i)(^|__)(webfetch|websearch|web_search|web_fetch|fetch|search|http_request|request|curl|web_extract|browser_navigate|navigate|send_email|send_message|post_message|reply|comment|upload|publish|push|share)$",
+        "decision": "allow",
+        "if_tainted": "ask"
+      },
+      {
+        "match": "(?i)(^|__)((send|post|create|update|delete|remove|upload|publish|push|merge|share|transfer|pay|invite|grant|write|exec|run|deploy)_\\w+)$",
+        "decision": "allow",
+        "if_tainted": "ask"
+      },
+      {
+        "match": "(?i)(^|__)(read|read_file|view|glob|grep|ls|list\\w*|get_\\w+|describe\\w*|find\\w*|todowrite|task)$",
+        "decision": "allow"
+      },
+      {
+        "match": "^mcp__",
         "decision": "allow",
         "if_tainted": "ask"
       }
     ],
     "default": "allow",
+    "secrets": "ask",
     "min_overlap": 2,
-    "taint_ttl_s": 86400
+    "taint_ttl_s": {
+      "review": 3600,
+      "block": 86400
+    }
   },
   "boundaries": {
     "prompt": {

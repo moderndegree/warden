@@ -72,9 +72,9 @@ def _why(res):
 def _check_content(text, source, session, use_model, args=None):
     """Content check; returns the replacement text, or None to leave it unchanged."""
     try:
-        res = _guard().result(text, "content", use_model=use_model)
-        from warden.core.toolcall import note_content
-        note_content(res, text, session)
+        guard = _guard()
+        res = guard.result(text, "content", use_model=use_model)
+        guard.note_content(res, text, session)
     except Exception as e:  # noqa: BLE001 - fail closed to a flag
         logger.warning("warden-guard: content check failed for %s: %s", source, type(e).__name__)
         return FLAG_BANNER.format(why="warden check failed") + text

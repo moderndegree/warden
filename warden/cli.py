@@ -188,6 +188,24 @@ def cmd_keys(args):
     return 0
 
 
+def cmd_taint(args):
+    from .api import Guard
+    from .core.toolcall import taint_store
+    guard = Guard.from_policy(args.policy)
+    session = f"{args.principal}:{args.session}" if args.principal else args.session
+    store = taint_store(guard)
+    if args.action == "show":
+        state = store.get(session)
+        if not state:
+            print("not tainted")
+            return 0
+        print(json.dumps({"worst": state.get("worst"), "categories": state.get("categories"),
+                          "events": state.get("events"), "since": state.get("since"), "updated": state.get("updated")}))
+        return 3
+    print("cleared" if store.clear(session) else "not tainted")
+    return 0
+
+
 def cmd_testbed(args):
     from .testbed.server import serve
     serve(args.host, args.port, args.token_file)
@@ -290,6 +308,13 @@ def main(argv=None):
     p.add_argument("name")
     p.add_argument("--keys", default="~/.config/warden/keys.json")
     p.set_defaults(fn=cmd_keys)
+
+    p = sub.add_parser("taint", help="show or clear a session's taint; show exits 3 when tainted")
+    p.add_argument("action", choices=["show", "clear"])
+    p.add_argument("session", help="the session id the integration passes (Claude Code session_id, OpenCode sessionID, ...)")
+    p.add_argument("--principal", help="for sessions seen by `warden serve` with auth on: the caller's key id")
+    p.add_argument("--policy", help="policy file (for taint_ttl_s); default: the configured guard.json")
+    p.set_defaults(fn=cmd_taint)
 
     p = sub.add_parser("testbed", help="run the test bed UI")
     p.add_argument("--host", default="127.0.0.1", help="loopback (default); anything else needs --token-file")
