@@ -62,6 +62,7 @@ DRAIN_MAX = 2 << 20                                   # past this, an oversized 
 MAX_CONNECTIONS = 64
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 APPLY = re.compile(r"^/guardrail/([^/]+)/version/([^/]+)/apply$")
+READY_CACHE_S = 10
 PROXY_ROUTES = {"/v1/chat/completions": ("openai", None), "/v1/responses": ("openai", "responses"),
                 "/v1/messages": ("anthropic", None)}
 DEFAULT_KEYS = "~/.config/warden/keys.json"
@@ -231,6 +232,18 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
     keys = keys or Keys()
     limiter = limiter or RateLimit(0)
     policies = policies or {guard.policy.name: guard}
+    ready = {"t": 0.0, "up": None}
+    ready_lock = threading.Lock()
+
+    def backend_up():
+        """The decision backend's health, cached READY_CACHE_S: /readyz answers unauthenticated probes, and a
+        backend's health check can be a paid model call."""
+        with ready_lock:
+            if time.monotonic() - ready["t"] > READY_CACHE_S:
+                b = guard._backend()
+                ready["up"] = None if b is None else bool(b.health())
+                ready["t"] = time.monotonic()
+            return ready["up"]
     auth_on = require_auth or bool(keys)
 
     class Handler(BaseHTTPRequestHandler):
@@ -334,8 +347,7 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 authed = self._auth()
                 if not authed and self._limited():
                     return
-                b = guard._backend()
-                up = None if b is None else bool(b.health())
+                up = backend_up()
                 body = {"ok": up is not False}
                 if authed:
                     body.update(policy=guard.policy.ref, model_up=up)

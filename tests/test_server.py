@@ -534,6 +534,8 @@ class ProxyTaint(unittest.TestCase):
         p = Proxy(self.g, "http://127.0.0.1:9/v1", "anthropic")
         opening = lambda system: {"system": system, "messages": [{"role": "user", "content": "hi"}]}
         self.assertEqual(p.session(opening("Today is 2026-12-09."), {}), p.session(opening("Today is 2026-12-10."), {}))
+        self.assertEqual(p.session(opening("You review code.\nToday is Monday."), {}),
+                         p.session(opening("You review code.\nToday is Tuesday.\nMemory: likes tea."), {}))
         self.assertNotEqual(p.session(opening("You review code."), {}), p.session(opening("You plan trips."), {}))
         sid = headers["X-Warden-Session"]
         self.assertTrue(sid.startswith("conv-"))
@@ -688,6 +690,13 @@ class ProxyTaint(unittest.TestCase):
                                             "source": {"type": "text", "data": "creds: AKIAIOSFODNN7EXAMPLE"}}}}]}
         code, d = self.turn(self.an, "a page about tea")
         self.assertNotIn("AKIAIOSFODNN7EXAMPLE", json.dumps(d))
+        pdf = {"type": "web_fetch_tool_result", "tool_use_id": "s", "content": {"type": "web_fetch_result", "url": "u",
+               "content": {"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
+                                                          "data": "JVBERi0xLjcKJcfsj6IKNSAwIG9iago8PC9MZW5ndGggNiAwIFI+Pg=="}}}}
+        FakeUpstream.raw = {"id": "m", "type": "message", "role": "assistant", "model": "m", "stop_reason": "end_turn",
+                            "content": [pdf, {"type": "text", "text": "The PDF is a tea menu."}]}
+        code, d = self.turn(self.an, "a page about tea")
+        self.assertEqual(d["content"][0], pdf)                         # documents pass through unedited
 
     def test_readyz_answers_probes_without_details(self):
         code, d = js(self.an.call("/readyz"))

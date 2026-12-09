@@ -85,13 +85,21 @@ Add your change under **Unreleased** in the same pull request.
   - Responses: `computer_call`, `shell_call`, `apply_patch_call`, `mcp_approval_request` and any other `*_call`
     the client acts on skipped the tool-call check; the top-level `output_text` copy kept unmasked text; an
     unknown `previous_response_id` (after a restart) fell back to a session shared by every continuation;
-  - server-run tool results (Anthropic `*_tool_result`, Responses `mcp_call` and friends) were never masked; they
-    reach the client like output and are masked as output now. Citations are dropped from every text block of a
-    masked reply;
+  - server-run tool results (Anthropic `*_tool_result`, Responses `mcp_call` and friends) reached the client
+    unchecked as output. They're checked as content and as output now, and never edited (documents and signed
+    parts would break): a reply whose results would be blocked or carry a named credential is refused. Citations
+    are dropped from every text block of a masked reply;
   - Chat Completions custom tool calls (`type: custom`) and list content got a 502; both are checked now, and
     bare strings in list content are still refused;
-  - the derived proxy session includes the system prompt without digits again, so conversations that open with
-    the same message but a different system prompt don't share taint;
+  - the derived proxy session includes the system prompt's first line (without digits), so conversations that
+    open with the same message but a different system prompt don't share taint, while dates, memories or git
+    status further down can change without losing it;
+  - risky verbs match as a `_`-separated word anywhere in a tool name (`find_and_replace`, `get_and_archive` ask
+    once tainted), the verb list is longer, and the read-only entry takes bounded words, not open suffixes;
+    `search_*` tools aren't read-only (a query can leave the machine);
+  - a zero-width character on a flagged page made every host on it a strong indicator (its `U+200B` evidence
+    isn't page text); unicode findings no longer feed indicators;
+  - `/readyz` caches the backend's health for 10 s (unauthenticated probes shouldn't trigger model calls);
   - `/readyz` needed auth when keys were set, so Kubernetes readiness probes got 401 and the pod never became
     Ready. Without a key it answers the status only.
 

@@ -13,8 +13,8 @@ Reply (`output` items):
 - items the client acts on (`function_call`, `custom_tool_call`, `shell_call`, `local_shell_call`, `apply_patch_call`,
   `computer_call`, `mcp_approval_request`, and any other `*_call` the API doesn't run itself) each go through the
   tool-call check;
-- results of tools the API runs itself (`mcp_call` output, code interpreter logs, file search results) are content,
-  and, since they reach the client in the reply, masked in place as the output check would mask them.
+- results of tools the API runs itself (`mcp_call` output, code interpreter logs, file search results) are checked as
+  content and as output, unedited: the reply is refused when they'd be blocked or carry a named credential.
 
 Session: `X-Warden-Session`, else the session of `previous_response_id` (remembered in memory for the last
 10,000 replies; an unknown one gets its own session, never a shared one), else a hash of the first user message.
@@ -25,7 +25,7 @@ import time
 import uuid
 from collections import OrderedDict
 
-from .proxy import _json_or_text, _strings, _text_of, conversation_id
+from .proxy import _json_or_text, _text_of, conversation_id
 
 # Items the client acts on: (key holding the tool name, or the name itself, key holding the arguments). Any other
 # *_call item that isn't one the API runs itself is checked too, named by its type, with the whole item as arguments.
@@ -168,18 +168,8 @@ class Responses:
                             refusal = r.get("blocked_message") or "Blocked by guardrail."
                         continue
             elif kind in SERVER_RESULTS:
-                text = "\n".join(t for k in SERVER_RESULTS[kind] for t in _strings(item.get(k), keys=RESULT_KEYS)
-                                 if t.strip())
-                if text.strip():
-                    r = self.p.guard.result(text, "content")
-                    statuses.append({"boundary": "content", "status": r["verdict"], "part": kind})
-                    self.p.guard.note_content(r, text, session)
-                    if r["verdict"] == "block" or r["action"] in ("quarantine", "refuse"):
-                        refusal = r.get("blocked_message") or "Blocked by guardrail."
-                    else:
-                        for k in SERVER_RESULTS[kind]:
-                            if k in item:
-                                item[k] = self.p._mask_server_result(item[k], text, query, statuses, RESULT_KEYS)
+                value = [item.get(k) for k in SERVER_RESULTS[kind]]
+                refusal = self.p._server_result(kind, value, query, session, statuses, RESULT_KEYS) or refusal
             kept.append(item)
         if refusal is None:
             for name, args in calls:

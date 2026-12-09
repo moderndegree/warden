@@ -10,8 +10,8 @@ Anthropic-compatible (/v1/messages) APIs.
 - A blocked request never reaches the upstream: the client gets a normal-looking reply whose text is the
   boundary's blocked_message (OpenAI finish_reason "content_filter"; Anthropic stop_reason "refusal").
 - **Session:** the `X-Warden-Session` header names the conversation. Without it, the session is a hash of the
-  conversation's first user message and its system prompt without digits (a date there can change), which clients
-  resend on every turn. Every reply carries the session id in an
+  conversation's first user message and its system prompt's first line (without digits), which clients resend on
+  every turn. Every reply carries the session id in an
   `X-Warden-Session` header, so a person can clear it (`warden taint clear`, `/v1/taint/clear`). With auth on,
   sessions are scoped to the caller. A tool result or document that is flagged taints the session, so later tool
   calls in the model's replies are judged with it (core/toolcall.py): a call that repeats a URL, address or
@@ -29,8 +29,9 @@ Anthropic-compatible (/v1/messages) APIs.
   or blocked is removed, and if the reply also calls a tool (the API needs the block back unchanged to continue) the
   whole reply is refused.
 - **Server tools** (Anthropic web fetch/search, code execution, MCP connector): the API runs them itself, so warden
-  can't stop the call; their result blocks in the reply are checked as `content` and taint the session like a tool
-  result, and a reply whose results would be blocked is refused.
+  can't stop the call. Their result blocks are checked as `content` (taint, like a tool result) and as `output`
+  (they reach the client). They aren't edited (documents, signed parts): a reply whose results would be blocked,
+  or carry a named credential, is refused.
 - A reply whose shape warden can't read where it checks (choices, messages, tool calls, content blocks) is refused
   with 502 rather than passed on unchecked.
 - Not checked: images, audio and binary documents (PDF); only their text parts are. Upstream error bodies are
@@ -73,14 +74,15 @@ RESULT_KEYS = ("text", "content", "source", "data", "stdout", "stderr", "title",
 
 
 def _strings(v, depth=0, keys=RESULT_KEYS):
-    """The text a server-tool result carries: strings under the keys above, nested (bounded)."""
+    """The text a server-tool result carries: strings under the keys above, nested (bounded). Base64 sources
+    (PDFs, images) aren't text and are skipped."""
     if depth > 6:
         return []
     if isinstance(v, str):
         return [v]
     if isinstance(v, list):
         return [t for x in v[:200] for t in _strings(x, depth + 1, keys)]
-    if isinstance(v, dict):
+    if isinstance(v, dict) and v.get("type") != "base64":
         return [t for k in keys if k in v for t in _strings(v[k], depth + 1, keys)]
     return []
 
@@ -130,6 +132,13 @@ def _document_text(block):
 _DIGITS = re.compile(r"\d+")
 
 
+def _first_line(system):
+    """The stable part of a system prompt: its first non-empty line, without digits (a date, a counter). The rest
+    (dates, memories, git status, retrieved context) can change mid-conversation."""
+    line = next((ln.strip() for ln in system.splitlines() if ln.strip()), "")
+    return _DIGITS.sub("", line)[:200]
+
+
 def conversation_id(*opening):
     return "conv-" + hashlib.sha256(json.dumps(opening).encode("utf-8", "surrogatepass")).hexdigest()[:32]
 
@@ -165,9 +174,9 @@ class Proxy:
     # ---- session ----------------------------------------------------------------------------------------------
     def session(self, body, headers, api=None):
         """The conversation's taint session id (before scoping to the caller): X-Warden-Session, else a hash of what
-        opens the conversation, which clients resend on every turn: the first user message, and the system prompt
-        without its digits. The model and the digits (a date, a counter) can change mid-conversation; taint must
-        not. Conversations that open identically share a session: send X-Warden-Session to keep them apart."""
+        opens the conversation, which clients resend on every turn: the first user message, and the system prompt's
+        first line without digits. The model and the rest of the system prompt can change mid-conversation; taint
+        must not. Conversations that open identically share a session: send X-Warden-Session to keep them apart."""
         sid = (_header(headers, SESSION_HEADER) or "").strip()[:MAX_SESSION]
         if api == "responses":
             return self.responses.session(body, sid)
@@ -176,7 +185,7 @@ class Proxy:
             first = next((_text_of(m.get("content")) for m in msgs if m.get("role") == "user"), "")
             system = _text_of(body.get("system")) or next(
                 (_text_of(m.get("content")) for m in msgs if m.get("role") in ("system", "developer")), "")
-            sid = conversation_id(self.flavor, first, _DIGITS.sub("", system)[:2000])
+            sid = conversation_id(self.flavor, first, _first_line(system))
         return sid
 
     # ---- checks -----------------------------------------------------------------------------------------------
@@ -228,29 +237,23 @@ class Proxy:
         statuses.append({"boundary": "output", "status": r["verdict"], **({"part": what} if what != "output" else {})})
         return r
 
-    def _mask_server_result(self, v, text, query, statuses, keys=RESULT_KEYS):
-        """A server-run tool's result reaches the client in the reply, like output: mask what the output check masks,
-        in place, string by string."""
-        r = self._output(text, query, statuses, "tool_result")
-        return self._mask_strings(v, keys) if r.get("redactions") else v
-
-    def _mask_strings(self, v, keys=RESULT_KEYS):
-        """Mask, in place, each string a tool result carries (see _strings), checked one by one at output."""
-        def mask(x, depth=0):
-            if depth > 6:
-                return x
-            if isinstance(x, str):
-                r = self.guard.result(x, "output", use_model=False) if x.strip() else None
-                return r["redacted"] if r and r.get("redactions") else x
-            if isinstance(x, list):
-                for i in range(min(len(x), 200)):
-                    x[i] = mask(x[i], depth + 1)
-            elif isinstance(x, dict):
-                for k in keys:
-                    if k in x:
-                        x[k] = mask(x[k], depth + 1)
-            return x
-        return mask(v)
+    def _server_result(self, kind, value, query, session, statuses, keys=RESULT_KEYS):
+        """A result of a tool the API ran itself (web fetch, code execution, MCP connector, ...). It entered the
+        model's context like a tool result and reaches the client like output, and it can't be edited (documents,
+        signed or encrypted parts). So: check it as content (flagged results taint the session) and as output, and
+        return a refusal message when either would block, or it carries a named credential; else None."""
+        text = "\n".join(t for t in _strings(value, keys=keys) if t.strip())
+        if not text.strip():
+            return None
+        r = self.guard.result(text, "content")
+        statuses.append({"boundary": "content", "status": r["verdict"], "part": kind[:60]})
+        self.guard.note_content(r, text, session)
+        if r["verdict"] == "block" or r["action"] in ("quarantine", "refuse"):
+            return r.get("blocked_message") or "Blocked by guardrail."
+        o = self._output(text, query, statuses, kind[:60])
+        if o["verdict"] == "block" or o.get("credentials"):
+            return o.get("blocked_message") or "Blocked by guardrail."
+        return None
 
     def _tool_refusal(self, name, args, session, statuses):
         """Check one tool call in a reply: the refusal message if it may not run, else None."""
@@ -350,8 +353,9 @@ class Proxy:
             if not isinstance(m, dict):
                 raise _malformed("message")
             calls = m.get("tool_calls") or []
-            if not isinstance(calls, list) or not all(isinstance(tc, dict) and (
-                    isinstance(tc.get("function"), dict) or isinstance(tc.get("custom"), dict)) for tc in calls):
+            if not isinstance(calls, list) or not all(
+                    isinstance(tc, dict) and isinstance(tc.get("custom" if tc.get("type") == "custom" else "function"), dict)
+                    for tc in calls):
                 raise _malformed("tool_calls")
             if m.get("function_call") is not None and not isinstance(m["function_call"], dict):
                 raise _malformed("function_call")
@@ -376,8 +380,8 @@ class Proxy:
                 if r.get("redactions"):
                     _set_text(m, "content", r["redacted"])
             # function tools, custom (free-form) tools, and the legacy single function_call
-            fns = [(tc["function"].get("name"), _json_or_text(tc["function"].get("arguments"))) if "function" in tc
-                   else (tc["custom"].get("name"), tc["custom"].get("input")) for tc in calls]
+            fns = [(tc["custom"].get("name"), tc["custom"].get("input")) if tc.get("type") == "custom"
+                   else (tc["function"].get("name"), _json_or_text(tc["function"].get("arguments"))) for tc in calls]
             if m.get("function_call"):
                 fns.append((m["function_call"].get("name"), _json_or_text(m["function_call"].get("arguments"))))
             for name, args in fns:
@@ -411,15 +415,7 @@ class Proxy:
                         refusal = r.get("blocked_message") or "Blocked by guardrail."
                     continue                                     # removed with its signature
             elif isinstance(kind, str) and kind.endswith("_tool_result"):   # run by the API itself
-                text = "\n".join(t for t in _strings(b.get("content")) if t.strip())
-                if text.strip():
-                    r = self.guard.result(text, "content")
-                    statuses.append({"boundary": "content", "status": r["verdict"], "part": kind[:60]})
-                    self.guard.note_content(r, text, session)
-                    if r["verdict"] == "block" or r["action"] in ("quarantine", "refuse"):
-                        refusal = r.get("blocked_message") or "Blocked by guardrail."
-                    else:
-                        b["content"] = self._mask_server_result(b.get("content"), text, query, statuses)
+                refusal = self._server_result(kind, b.get("content"), query, session, statuses) or refusal
             kept.append(b)
         blocks = [b for b in kept if b.get("type") == "text" and isinstance(b.get("text"), str)]
         text = "\n".join(b["text"] for b in blocks)

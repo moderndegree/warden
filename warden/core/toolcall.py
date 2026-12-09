@@ -98,5 +98,6 @@ def note_content(guard_result, text, session, taint=None):
     if not session or guard_result["verdict"] not in ("review", "block"):
         return
     evidence = [f["evidence"] for f in guard_result.get("findings") or []
-                if f.get("evidence") and f.get("severity") != "info" and f.get("category") not in ("secret", "pii")]
+                if f.get("evidence") and f.get("severity") != "info" and f.get("category") not in ("secret", "pii")
+                and not str(f.get("id", "")).startswith("unicode.")]    # "U+200B" describes, it isn't page text
     (taint or Taint()).record(session, text, guard_result.get("categories"), guard_result["verdict"], evidence)
