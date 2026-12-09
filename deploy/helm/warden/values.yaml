@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/moderndegree/warden-guardrails
-  tag: "0.1.0rc4"
+  tag: "0.1.0rc4@sha256:9c7fec04e194b80074d682bfdd2e3fe0ee603339858c2e035fbd026e7d41350e"
   pullPolicy: IfNotPresent
 replicas: 2
 # Secrets you create first (warden refuses to serve on a non-loopback address without them):
