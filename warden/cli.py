@@ -126,7 +126,9 @@ def cmd_exporter(args):
 def cmd_serve(args):
     from .server import serve
     serve(args.host, args.port, args.unix, args.policy, args.keys, args.token_file, args.tls_cert, args.tls_key,
-          args.client_ca, args.rate, args.burst, args.proxy, args.proxy_flavor, args.proxy_key_env)
+          args.client_ca, args.rate, args.burst, args.proxy, args.proxy_flavor, args.proxy_key_env,
+          proxy_on_ask=args.proxy_ask, proxy_check_system=args.proxy_check_system,
+          proxy_max_body=int(args.proxy_max_body_mib * (1 << 20)), max_connections=args.max_connections)
     return 0
 
 
@@ -268,6 +270,13 @@ def main(argv=None):
     p.add_argument("--proxy", metavar="URL", help="upstream API base for the guarding proxy (…/v1)")
     p.add_argument("--proxy-flavor", choices=["openai", "anthropic"], default="openai")
     p.add_argument("--proxy-key-env", metavar="VAR", help="upstream API key from this env var (else the client's is forwarded)")
+    p.add_argument("--proxy-ask", choices=["deny", "allow"], default="deny",
+                   help="a tool call in a reply that warden would ask about: refuse it (default; nobody is there to ask) "
+                        "or let it through, marked")
+    p.add_argument("--proxy-check-system", action="store_true",
+                   help="also check system/developer prompts as content (for apps that put retrieved text there)")
+    p.add_argument("--proxy-max-body-mib", type=float, default=8, metavar="MIB", help="proxy request size limit")
+    p.add_argument("--max-connections", type=int, default=64, help="connections served at once; more are closed")
     p.set_defaults(fn=cmd_serve)
 
     p = sub.add_parser("hook", help="agent hooks: `warden hook claude-code` reads a Claude Code hook event on stdin")

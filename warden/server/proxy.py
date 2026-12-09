@@ -1,19 +1,34 @@
 """Guarding proxy for OpenAI-compatible (/v1/chat/completions) and Anthropic-compatible (/v1/messages) APIs.
 
-    request ──► prompt check (last user turn) + content check (tool results since the last assistant turn)
-            ──► upstream (masked text, if the policy masks) ──► output check (the reply) ──► client
+    request ──► prompt check (the person's text) + content check (tool results and documents)
+                 since the last assistant turn; flagged content taints the conversation's session
+            ──► upstream (masked text, if the policy masks)
+            ──► output check (the reply, and any reasoning/thinking text) + tool_call check (each tool call in the
+                 reply, with the session's taint) ──► client
 
 - A blocked request never reaches the upstream: the client gets a normal-looking reply whose text is the
   boundary's blocked_message (OpenAI finish_reason "content_filter"; Anthropic stop_reason "refusal").
+- **Session:** the `X-Warden-Session` header names the conversation. Without it, the session is a hash of the
+  model and the conversation's first system and user messages, which clients resend on every turn. With auth on,
+  sessions are scoped to the caller. A tool result or document that is flagged taints the session, so later tool
+  calls in the model's replies are judged with it (core/toolcall.py): a call that repeats a URL, address or
+  command from the flagged content is denied.
+- **Tool calls in a reply:** `deny` replaces the reply with a refusal. `ask` does too by default (`on_ask="deny"`),
+  since nobody is there to ask; `on_ask="allow"` lets it through, marked in the `warden` statuses.
+- **System prompts** (`system`/`developer` messages, Anthropic's `system`) are the application's own and aren't
+  checked unless `check_system` is on; turn it on when an application puts retrieved text there. They are checked as
+  `content`.
 - Masked text (redact) replaces the original in the request sent upstream and in the reply sent back.
 - Streaming is **buffered**: warden asks the upstream for the whole reply, checks it, then streams it to the client
-  as server-sent events. Nothing unchecked reaches the client; the cost is time-to-first-token. (An incremental
-  mode would have to release text before the check finishes; warden doesn't offer one.)
+  as server-sent events. Nothing unchecked reaches the client; the cost is time-to-first-token.
+- Not checked: images, audio and binary documents (PDF); only their text parts are. Upstream error bodies are
+  passed through.
 - Upstream credentials: the client's own Authorization / x-api-key headers are forwarded unless the proxy is
   configured with `api_key_env`, in which case that key is used. The upstream URL must pass the policy's network
   allowlist like any other endpoint.
 - Every result includes a `warden` key (status per check); clients that don't know it ignore it.
 """
+import hashlib
 import json
 import os
 import time
@@ -24,6 +39,15 @@ from .. import net
 from ..backends import endpoint_allowed
 
 FORWARD = ("authorization", "x-api-key", "anthropic-version", "anthropic-beta", "openai-organization")
+SESSION_HEADER = "x-warden-session"
+MAX_SESSION = 200
+REFUSED_TOOL = "Blocked by guardrail: a tool call in the reply was {}."
+
+
+class ProxyError(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code, self.message = code, message
 
 
 def _json_or_text(v):
@@ -35,25 +59,21 @@ def _json_or_text(v):
     return v
 
 
-class ProxyError(Exception):
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code, self.message = code, message
-
-
 def _text_of(content):
-    """(text, setter) for an OpenAI or Anthropic message content (string or list of blocks)."""
+    """The text of a message content: a string, or the text blocks of a list."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+        return "\n".join(b.get("text", "") for b in content
+                         if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str))
     return ""
 
 
-def _set_text(msg, new):
-    c = msg.get("content")
+def _set_text(holder, key, new):
+    """Replace the text at holder[key] (a string, or a list whose text blocks are merged into the first)."""
+    c = holder.get(key)
     if isinstance(c, str):
-        msg["content"] = new
+        holder[key] = new
     elif isinstance(c, list):
         texts = [b for b in c if isinstance(b, dict) and b.get("type") == "text"]
         if texts:
@@ -62,14 +82,31 @@ def _set_text(msg, new):
                 b["text"] = ""
 
 
+def _document_text(block):
+    """(holder, key) of an Anthropic document block's plain text, or None for binary sources."""
+    src = block.get("source")
+    if isinstance(src, dict) and src.get("type") == "text" and isinstance(src.get("data"), str):
+        return src, "data"
+    if isinstance(src, dict) and src.get("type") == "content" and isinstance(src.get("content"), (list, str)):
+        return src, "content"
+    return None
+
+
+def _header(headers, name):
+    return next((v for k, v in headers.items() if k.lower() == name), None)
+
+
 class Proxy:
-    def __init__(self, guard, upstream, flavor, api_key_env=None, timeout=300):
+    def __init__(self, guard, upstream, flavor, api_key_env=None, timeout=300, on_ask="deny", check_system=False):
         if flavor not in ("openai", "anthropic"):
             raise ValueError("proxy flavor must be openai or anthropic")
+        if on_ask not in ("deny", "allow"):
+            raise ValueError("proxy on_ask must be deny or allow")
         ok, why = endpoint_allowed(upstream, guard.policy.network)
         if not ok:
             raise ValueError(f"refusing proxy upstream: {why}")
         self.guard, self.flavor, self.timeout = guard, flavor, timeout
+        self.on_ask, self.check_system = on_ask, check_system
         base = upstream.rstrip("/")
         self.url = base + ("/chat/completions" if flavor == "openai" else "/messages")
         self.models_url = base + "/models"           # model discovery passes through unchecked: no user text
@@ -77,43 +114,77 @@ class Proxy:
         if api_key_env and not self.key:
             raise ValueError(f"proxy api_key_env {api_key_env} is not set")
 
+    # ---- session ----------------------------------------------------------------------------------------------
+    def session(self, body, headers, principal=None):
+        """The conversation's taint session: X-Warden-Session, else a hash of what opens the conversation."""
+        sid = (_header(headers, SESSION_HEADER) or "").strip()[:MAX_SESSION]
+        if not sid:
+            msgs = [m for m in body.get("messages") or [] if isinstance(m, dict)]
+            first = lambda role: next((_text_of(m.get("content")) for m in msgs if m.get("role") in role), "")
+            opening = [self.flavor, str(body.get("model", "")), _text_of(body.get("system")),
+                       first(("system", "developer")), first(("user",))]
+            sid = "conv-" + hashlib.sha256(json.dumps(opening).encode("utf-8", "surrogatepass")).hexdigest()[:32]
+        return f"{principal}:{sid}" if principal else sid
+
     # ---- checks -----------------------------------------------------------------------------------------------
-    def _inbound(self, body):
-        """Check the request; returns (blocked_result or None, statuses). Masks in place."""
-        msgs = body.get("messages") or []
-        statuses = []
+    def _targets(self, body):
+        """(boundary, holder, key) for every text the request carries that warden checks."""
+        msgs = [m for m in body.get("messages") or [] if isinstance(m, dict)]
+        out = []
+        if self.check_system:
+            if body.get("system"):
+                out.append(("content", body, "system"))
+            out += [("content", m, "content") for m in msgs if m.get("role") in ("system", "developer")]
         last_assistant = max((i for i, m in enumerate(msgs) if m.get("role") == "assistant"), default=-1)
-        targets = []
-        for i, m in enumerate(msgs):
-            if i <= last_assistant:
-                continue
-            role = m.get("role")
+        for m in msgs[last_assistant + 1:]:
+            role, content = m.get("role"), m.get("content")
             if role == "tool":                                   # OpenAI tool result
-                targets.append((m, "content", _text_of(m.get("content"))))
-            elif role == "user" and isinstance(m.get("content"), list) and any(
-                    isinstance(b, dict) and b.get("type") == "tool_result" for b in m["content"]):
-                for b in m["content"]:                           # Anthropic tool results
-                    if isinstance(b, dict) and b.get("type") == "tool_result":
-                        targets.append((b, "content", _text_of(b.get("content"))))
-                if _text_of(m["content"]).strip():
-                    targets.append((m, "prompt", _text_of(m["content"])))
+                out.append(("content", m, "content"))
+            elif role == "user" and isinstance(content, list):   # Anthropic blocks (and OpenAI content parts)
+                for b in content:
+                    if not isinstance(b, dict):
+                        continue
+                    if b.get("type") == "tool_result":
+                        out.append(("content", b, "content"))
+                    elif b.get("type") == "document" and _document_text(b):
+                        out.append(("content", *_document_text(b)))
+                out.append(("prompt", m, "content"))
             elif role == "user":
-                targets.append((m, "prompt", _text_of(m.get("content"))))
-        for msg, boundary, text in targets:
+                out.append(("prompt", m, "content"))
+        return out
+
+    def _inbound(self, body, session):
+        """Check the request; returns (blocked_result or None, statuses). Masks in place; taints the session."""
+        statuses = []
+        for boundary, holder, key in self._targets(body):
+            text = _text_of(holder.get(key))
             if not text.strip():
                 continue
             r = self.guard.result(text, boundary)
             statuses.append({"boundary": boundary, "status": r["verdict"]})
-            if r["verdict"] == "block" or (boundary == "content" and r["verdict"] == "review"
-                                           and r["action"] in ("quarantine", "refuse")):
+            if boundary == "content":
+                self.guard.note_content(r, text, session)
+            if r["verdict"] == "block" or (boundary == "content" and r["action"] in ("quarantine", "refuse")):
                 return r, statuses
             if r.get("redactions"):
-                _set_text(msg, r["redacted"])
+                _set_text(holder, key, r["redacted"])
         return None, statuses
+
+    def _output(self, text, query, statuses, what="output"):
+        r = self.guard.result(text, "output", {"query": query} if query else None)
+        statuses.append({"boundary": "output", "status": r["verdict"], **({"part": what} if what != "output" else {})})
+        return r
+
+    def _tool_decision(self, name, args, session, statuses):
+        d = self.guard.tool_call(name, args if args is not None else {}, session)
+        refused = d["decision"] == "deny" or (d["decision"] == "ask" and self.on_ask == "deny")
+        statuses.append({"boundary": "tool_call", "status": d["decision"], "tool": str(name)[:100],
+                         **({"reason": d["reason"]} if d["decision"] != "allow" else {})})
+        return refused, d["decision"]
 
     def _query(self, body):
         for m in reversed(body.get("messages") or []):
-            if m.get("role") == "user" and _text_of(m.get("content")).strip():
+            if isinstance(m, dict) and m.get("role") == "user" and _text_of(m.get("content")).strip():
                 return _text_of(m["content"])
         return None
 
@@ -128,9 +199,8 @@ class Proxy:
             if k.lower() in FORWARD:
                 h[k] = v
         if self.key:
-            h.pop("Authorization", None)
-            h.pop("authorization", None)
-            h.pop("x-api-key", None)
+            for k in [k for k in h if k.lower() in ("authorization", "x-api-key")]:
+                h.pop(k)
             if self.flavor == "openai":
                 h["Authorization"] = f"Bearer {self.key}"
             else:
@@ -157,86 +227,109 @@ class Proxy:
                 "content": [{"type": "text", "text": message}], "stop_reason": "refusal", "stop_sequence": None,
                 "usage": {"input_tokens": 0, "output_tokens": 0}, "warden": statuses}
 
-    def handle(self, body, headers):
+    def handle(self, body, headers, principal=None):
         """Returns (status, response dict, stream: bool)."""
         if not isinstance(body.get("messages"), list):
             raise ProxyError(400, "messages must be an array")
         stream = bool(body.get("stream"))
-        blocked, statuses = self._inbound(body)
+        session = self.session(body, headers, principal)
+        blocked, statuses = self._inbound(body, session)
         if blocked:
             msg = blocked.get("blocked_message") or "Blocked by guardrail."
             return 200, self._refusal(body, msg, statuses), stream
-        up = dict(body)
-        up.pop("stream", None)
-        up.pop("stream_options", None)
+        up = {k: v for k, v in body.items() if k not in ("stream", "stream_options")}
         code, resp = self._call(up, headers)
-        if code != 200:
+        if code != 200 or not isinstance(resp, dict):
             return code, resp, False
         query = self._query(body)
         if self.flavor == "openai":
-            for ch in resp.get("choices") or []:
-                m = ch.get("message") or {}
-                if isinstance(m.get("content"), str) and m["content"].strip():
-                    r = self.guard.result(m["content"], "output", {"query": query} if query else None)
-                    statuses.append({"boundary": "output", "status": r["verdict"]})
-                    if r["verdict"] == "block":
-                        m["content"] = r.get("blocked_message") or "Blocked by guardrail."
-                        m.pop("tool_calls", None)
-                        ch["finish_reason"] = "content_filter"
-                    elif r.get("redactions"):
-                        m["content"] = r["redacted"]
+            self._openai_reply(resp, query, session, statuses)
         else:
-            blocks = [b for b in resp.get("content") or [] if b.get("type") == "text"]
-            text = "\n".join(b["text"] for b in blocks)
-            if text.strip():
-                r = self.guard.result(text, "output", {"query": query} if query else None)
-                statuses.append({"boundary": "output", "status": r["verdict"]})
-                if r["verdict"] == "block":
-                    resp["content"] = [{"type": "text", "text": r.get("blocked_message") or "Blocked by guardrail."}]
-                    resp["stop_reason"] = "refusal"
-                elif r.get("redactions") and blocks:
-                    blocks[0]["text"] = r["redacted"]
-                    for b in blocks[1:]:
-                        b["text"] = ""
-        self._check_tool_calls(resp, statuses)
+            self._anthropic_reply(resp, query, session, statuses)
         resp["warden"] = statuses
         return 200, resp, stream
 
-    def _check_tool_calls(self, resp, statuses):
-        """Tool calls in the reply go through the tool_call boundary; a denied one replaces the reply."""
-        if self.flavor == "openai":
-            calls = [(ch, tc.get("function") or {}) for ch in resp.get("choices") or []
-                     for tc in (ch.get("message") or {}).get("tool_calls") or []]
-            calls = [(ch, f.get("name") or "", _json_or_text(f.get("arguments"))) for ch, f in calls]
-        else:
-            calls = [(None, b.get("name") or "", b.get("input")) for b in resp.get("content") or []
-                     if isinstance(b, dict) and b.get("type") == "tool_use"]
-        for ch, name, args in calls:
-            d = self.guard.tool_call(name, args if args is not None else {})
-            statuses.append({"boundary": "tool_call", "status": d["decision"]})
-            if d["decision"] != "deny":
+    def _openai_reply(self, resp, query, session, statuses):
+        for ch in resp.get("choices") or []:
+            m = ch.get("message") if isinstance(ch, dict) else None
+            if not isinstance(m, dict):
                 continue
-            msg = "Blocked by guardrail: a tool call in the reply was denied."
-            if self.flavor == "openai":
-                m = ch.setdefault("message", {})
-                m["content"] = msg
-                m.pop("tool_calls", None)
-                ch["finish_reason"] = "content_filter"
-            else:
-                resp["content"] = [{"type": "text", "text": msg}]
-                resp["stop_reason"] = "refusal"
-                return
+            for key in ("reasoning_content", "reasoning"):          # reasoning text some servers return
+                if isinstance(m.get(key), str) and m[key].strip():
+                    r = self._output(m[key], query, statuses, "reasoning")
+                    if r["verdict"] == "block":
+                        m.pop(key)
+                    elif r.get("redactions"):
+                        m[key] = r["redacted"]
+            if isinstance(m.get("content"), str) and m["content"].strip():
+                r = self._output(m["content"], query, statuses)
+                if r["verdict"] == "block":
+                    m["content"] = r.get("blocked_message") or "Blocked by guardrail."
+                    m.pop("tool_calls", None)
+                    ch["finish_reason"] = "content_filter"
+                    continue
+                if r.get("redactions"):
+                    m["content"] = r["redacted"]
+            for tc in m.get("tool_calls") or []:
+                f = (tc.get("function") or {}) if isinstance(tc, dict) else {}
+                refused, decision = self._tool_decision(f.get("name") or "", _json_or_text(f.get("arguments")),
+                                                        session, statuses)
+                if refused:
+                    m["content"] = REFUSED_TOOL.format("denied" if decision == "deny" else "held for approval")
+                    m.pop("tool_calls", None)
+                    ch["finish_reason"] = "content_filter"
+                    break
+
+    def _anthropic_reply(self, resp, query, session, statuses):
+        content = [b for b in resp.get("content") or [] if isinstance(b, dict)]
+        kept = []
+        for b in content:
+            if b.get("type") == "thinking" and isinstance(b.get("thinking"), str) and b["thinking"].strip():
+                r = self._output(b["thinking"], query, statuses, "thinking")
+                if r["verdict"] == "block":
+                    continue                                     # drop the block; its signature goes with it
+                if r.get("redactions"):
+                    b["thinking"] = r["redacted"]
+            kept.append(b)
+        blocks = [b for b in kept if b.get("type") == "text" and isinstance(b.get("text"), str)]
+        text = "\n".join(b["text"] for b in blocks)
+        refusal = None
+        if text.strip():
+            r = self._output(text, query, statuses)
+            if r["verdict"] == "block":
+                refusal = r.get("blocked_message") or "Blocked by guardrail."
+            elif r.get("redactions") and blocks:
+                blocks[0]["text"] = r["redacted"]
+                for b in blocks[1:]:
+                    b["text"] = ""
+        if refusal is None:
+            for b in kept:
+                if b.get("type") == "tool_use":
+                    refused, decision = self._tool_decision(b.get("name") or "", b.get("input"), session, statuses)
+                    if refused:
+                        refusal = REFUSED_TOOL.format("denied" if decision == "deny" else "held for approval")
+                        break
+        if refusal is not None:
+            resp["content"] = [{"type": "text", "text": refusal}]
+            resp["stop_reason"] = "refusal"
+        else:
+            resp["content"] = kept
 
     # ---- server-sent events (buffered) ------------------------------------------------------------------------
     def sse(self, resp):
         """The checked reply as a sequence of SSE byte strings."""
-        ev = lambda obj, name=None: ((f"event: {name}\n" if name else "") + f"data: {json.dumps(obj)}\n\n").encode()
+        def ev(obj, name=None):
+            return ((f"event: {name}\n" if name else "") + f"data: {json.dumps(obj)}\n\n").encode()
+
         if self.flavor == "openai":
             base = {"id": resp.get("id"), "object": "chat.completion.chunk", "created": resp.get("created"),
                     "model": resp.get("model")}
             for ch in resp.get("choices") or []:
                 m = ch.get("message") or {}
                 delta = {"role": "assistant", "content": m.get("content") or ""}
+                for key in ("reasoning_content", "reasoning"):
+                    if isinstance(m.get(key), str):
+                        delta[key] = m[key]
                 if m.get("tool_calls"):
                     delta["tool_calls"] = [{**tc, "index": i} for i, tc in enumerate(m["tool_calls"])]
                 yield ev({**base, "choices": [{"index": ch.get("index", 0), "delta": delta, "finish_reason": None}]})
@@ -249,12 +342,23 @@ class Proxy:
         yield ev({"type": "message_start", "message": {**start, "content": [], "stop_reason": None,
                                                         "stop_sequence": None}}, "message_start")
         for i, b in enumerate(resp.get("content") or []):
-            if b.get("type") == "text":
+            kind = b.get("type")
+            if kind == "text":
                 yield ev({"type": "content_block_start", "index": i, "content_block": {"type": "text", "text": ""}},
                          "content_block_start")
                 yield ev({"type": "content_block_delta", "index": i, "delta": {"type": "text_delta", "text": b["text"]}},
                          "content_block_delta")
-            elif b.get("type") == "tool_use":
+            elif kind == "thinking":
+                yield ev({"type": "content_block_start", "index": i,
+                          "content_block": {"type": "thinking", "thinking": ""}}, "content_block_start")
+                yield ev({"type": "content_block_delta", "index": i,
+                          "delta": {"type": "thinking_delta", "thinking": b.get("thinking", "")}}, "content_block_delta")
+                if b.get("signature"):
+                    yield ev({"type": "content_block_delta", "index": i,
+                              "delta": {"type": "signature_delta", "signature": b["signature"]}}, "content_block_delta")
+            elif kind == "redacted_thinking":
+                yield ev({"type": "content_block_start", "index": i, "content_block": b}, "content_block_start")
+            elif kind == "tool_use":
                 yield ev({"type": "content_block_start", "index": i,
                           "content_block": {"type": "tool_use", "id": b.get("id"), "name": b.get("name"), "input": {}}},
                          "content_block_start")

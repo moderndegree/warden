@@ -10,6 +10,7 @@ Routes
     POST /v1/check      {text, boundary, context}    the full verdict (findings without evidence)
     POST /v1/guard      {text, boundary}             the trimmed decision (the Open WebUI filter's shape)
     POST /v1/tool_call  {tool, input, session}       allow / ask / deny for an agent's tool call (core/toolcall.py)
+    POST /v1/taint/clear {session}                   forget a session's taint (after a person reviewed it)
     POST /guardrail/{id}/version/{version}/apply     ApplyGuardrail-compatible (server/bedrock.py)
     POST /v1/chat/completions, /v1/messages          guarding proxy, when --proxy is set (server/proxy.py)
 
@@ -19,7 +20,13 @@ Security defaults
 - API keys are stored hashed (sha256) in a 0600 keys file; `warden keys new NAME` makes one and prints it once.
   Keys go in `Authorization: Bearer …` or `X-Warden-Key` (the proxy routes use X-Warden-Key, since Authorization
   belongs to the upstream).
-- Per-caller token-bucket rate limit (429 with Retry-After). Bodies over 512 KiB get 413.
+- Per-caller token-bucket rate limit (429 with Retry-After). Bodies over 512 KiB get 413 (proxy routes: 8 MiB, since
+  agent conversations resend their history). At most `max_connections` (64) connections are served at once; more
+  are closed unanswered, so a flood of slow clients can't exhaust threads.
+- Sessions (taint) are scoped to the caller: with auth on, a session id is prefixed with the caller's key id (or
+  mTLS name), so one caller can't taint, read or clear another's.
+- Scope: one stdlib server per host. Session taint lives on that host's disk. It is meant for a private network
+  or loopback (or behind a reverse proxy that terminates TLS), not as a public multi-tenant service.
 - Logs carry method, path, status and the caller's key id. Never the body.
 """
 import hashlib
@@ -49,7 +56,9 @@ from . import bedrock
 from .proxy import Proxy, ProxyError
 
 MAX_BODY = 512 * 1024
-DRAIN_MAX = 4 * MAX_BODY
+MAX_PROXY_BODY = 8 << 20
+DRAIN_MAX = 2 << 20                                   # past this, an oversized body isn't drained: the connection closes
+MAX_CONNECTIONS = 64
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 APPLY = re.compile(r"^/guardrail/([^/]+)/version/([^/]+)/apply$")
 DEFAULT_KEYS = "~/.config/warden/keys.json"
@@ -214,7 +223,8 @@ def check_result(res):
 
 # ---- handler ----------------------------------------------------------------------------------------------------
 
-def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False, policies=None):
+def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False, policies=None,
+                 proxy_max_body=MAX_PROXY_BODY):
     keys = keys or Keys()
     limiter = limiter or RateLimit(0)
     policies = policies or {guard.policy.name: guard}
@@ -275,7 +285,14 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 return True
             return False
 
-        def _body(self):
+        def _session(self, raw):
+            """A client's session id, scoped to the caller when auth is on."""
+            if raw is None or raw == "":
+                return None
+            raw = str(raw)[:200]
+            return f"{self.principal}:{raw}" if self.principal else raw
+
+        def _body(self, limit=MAX_BODY):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 self._send(415, {"error": "expected application/json"})
                 return None
@@ -287,7 +304,7 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 self.close_connection = True
                 self._send(400, {"error": "bad length"})
                 return None
-            if n > MAX_BODY:
+            if n > limit:
                 left = min(n, DRAIN_MAX)
                 while left > 0:
                     chunk = self.rfile.read(min(left, 65536))
@@ -295,7 +312,7 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                         break
                     left -= len(chunk)
                 self.close_connection = True
-                self._send(413, {"error": f"body too large (max {MAX_BODY // 1024} KiB)"})
+                self._send(413, {"error": f"body too large (max {limit // 1024} KiB)"})
                 return None
             try:
                 body = json.loads(self.rfile.read(n) or b"{}")
@@ -346,7 +363,7 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 return self._send(401, {"error": "unauthorized"})
             if self._limited():
                 return
-            body = self._body()
+            body = self._body(proxy_max_body if proxy_route else MAX_BODY)
             if body is None:
                 return
             try:
@@ -358,7 +375,13 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 if path == "/v1/tool_call":
                     if not isinstance(body.get("tool"), str):
                         return self._send(400, {"error": "tool is required"})
-                    return self._send(200, guard.tool_call(body["tool"], body.get("input") or {}, body.get("session")))
+                    return self._send(200, guard.tool_call(body["tool"], body.get("input") or {},
+                                                           self._session(body.get("session"))))
+                if path == "/v1/taint/clear":
+                    session = self._session(body.get("session"))
+                    if not session:
+                        return self._send(400, {"error": "session is required"})
+                    return self._send(200, {"cleared": guard.clear_taint(session)})
                 if proxy_route:
                     want = "openai" if path == "/v1/chat/completions" else "anthropic"
                     if proxy is None or proxy.flavor != want:
@@ -387,9 +410,9 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 res = guard.result(text, boundary, context, use_model=use_model)
             except InputError as e:                # a bad tag_suffix; never other errors (they may hold text)
                 return self._send(400, {"error": str(e)})
-            if boundary == "content" and (context or {}).get("session"):
-                from ..core.toolcall import note_content
-                note_content(res, text, str(context["session"]))    # flagged content taints the session
+            session = self._session((context or {}).get("session"))
+            if boundary == "content" and session:
+                guard.note_content(res, text, session)               # flagged content taints the session
             return self._send(200, check_result(res) if path == "/v1/check" else public_result(res))
 
         def _apply(self, gid, version, body):
@@ -405,7 +428,7 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
 
         def _proxy(self, body):
             try:
-                code, resp, stream = proxy.handle(body, dict(self.headers.items()))
+                code, resp, stream = proxy.handle(body, dict(self.headers.items()), self.principal)
             except ProxyError as e:
                 return self._send(e.code, {"error": {"message": e.message}})
             if not stream or code != 200:
@@ -435,13 +458,42 @@ def _tls_wrap(srv, cert, key, client_ca=None):
     srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
 
 
-class _UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+class _Bounded:
+    """At most `max_connections` requests in flight; a connection past that is closed unanswered (answering a TLS
+    client would mean a handshake on the accept thread)."""
     daemon_threads = True
+    max_connections = MAX_CONNECTIONS
+
+    def process_request(self, request, client_address):
+        sem = self.__dict__.setdefault("_slots", threading.BoundedSemaphore(self.max_connections))
+        if not sem.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            sem.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
+class _TCPServer(_Bounded, ThreadingHTTPServer):
+    pass
+
+
+class _UnixServer(_Bounded, socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    pass
 
 
 def serve(host="127.0.0.1", port=8750, unix=None, policy=None, keys_file=None, token_file=None, tls_cert=None,
           tls_key=None, client_ca=None, rate=20.0, burst=40, proxy_url=None, proxy_flavor="openai",
-          proxy_key_env=None):
+          proxy_key_env=None, proxy_on_ask="deny", proxy_check_system=False, proxy_max_body=MAX_PROXY_BODY,
+          max_connections=MAX_CONNECTIONS):
     guard = Guard.from_policy(policy)
     keys = Keys.load(keys_file, token_file)
     mtls = bool(client_ca)
@@ -453,8 +505,9 @@ def serve(host="127.0.0.1", port=8750, unix=None, policy=None, keys_file=None, t
             raise SystemExit(f"warden: {host} is not loopback: give --keys, --token-file or --client-ca")
         if cls == "public" and not tls_cert:
             raise SystemExit(f"warden: {host} is a public address: serve TLS (--tls-cert, --tls-key)")
-    px = Proxy(guard, proxy_url, proxy_flavor, proxy_key_env) if proxy_url else None
-    handler = make_handler(guard, keys, RateLimit(rate, burst), px)
+    px = Proxy(guard, proxy_url, proxy_flavor, proxy_key_env, on_ask=proxy_on_ask,
+               check_system=proxy_check_system) if proxy_url else None
+    handler = make_handler(guard, keys, RateLimit(rate, burst), px, proxy_max_body=proxy_max_body)
     telemetry.set_source("serve")
     if unix:
         path = Path(unix)
@@ -467,14 +520,14 @@ def serve(host="127.0.0.1", port=8750, unix=None, policy=None, keys_file=None, t
             os.umask(old)
         where = f"unix:{path}"
     else:
-        srv = ThreadingHTTPServer((host, port), handler)
+        srv = _TCPServer((host, port), handler)
         if tls_cert:
             _tls_wrap(srv, tls_cert, tls_key, client_ca)
         where = f"{'https' if tls_cert else 'http'}://{host}:{port}"
+    srv.max_connections = max_connections              # read when the first connection arrives
     print(f"warden serve on {where} · policy {guard.policy.name} v{guard.policy.version}"
           f"{' · auth on' if keys or mtls else ''}{' · proxy → ' + proxy_url if proxy_url else ''}", flush=True)
     import signal
-    import threading
 
     def _stop(signum, frame):                          # PID 1 in a container ignores SIGTERM without a handler
         threading.Thread(target=srv.shutdown, daemon=True).start()
