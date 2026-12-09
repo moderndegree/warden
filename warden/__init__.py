@@ -5,7 +5,7 @@
 
     from warden import inspect, redact                               # the result-dict API
 """
-__version__ = "0.1.0rc4"
+__version__ = "0.1.0rc5"
 
 import logging as _logging
 

@@ -10,7 +10,7 @@
   "containerDefinitions": [
     {
       "name": "warden",
-      "image": "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/warden-guardrails:0.1.0rc4",
+      "image": "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/warden-guardrails:0.1.0rc5",
       "essential": true,
       "user": "10001",
       "readonlyRootFilesystem": true,

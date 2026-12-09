@@ -214,3 +214,5 @@ The first public release, published on PyPI as `warden-guardrails`.
   proxy fuzzing fixes.
 - **0.1.0rc4** (2026-12-09): everything under Unreleased: the proxy fuzzing fixes, the Responses API, SDK tests in
   CI, and the fixes from three independent reviews.
+- **0.1.0rc5** (2026-12-09): the first four entries under Unreleased: tool-definition checks in the proxy,
+  `warden mcp-proxy`, the optional task-alignment check, and the `inject.tool_poisoning` rule.
