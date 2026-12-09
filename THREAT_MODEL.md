@@ -56,8 +56,9 @@ detect lies); training-data poisoning of a model you configure.
 
 - warden itself failing: the library raises; the CLI exits 1; the integrations fail **closed** (Claude Code blocks
   the event, OpenCode withholds or stops, Strands and LiteLLM raise, Hermes flags the result); `WARDEN_FAIL_OPEN=1`
-  opts Claude Code and OpenCode out; the proxy returns an error rather than forward unchecked text. In the proxy, a
-  tool call warden would ask about is refused (nobody is there to ask) unless `--proxy-ask allow`.
+  opts Claude Code and OpenCode out; the proxy returns an error rather than forward unchecked text, including an
+  upstream reply whose shape it can't read (502). In the proxy, a tool call warden would ask about is refused
+  (nobody is there to ask) unless `--proxy-ask allow`.
 - A configured model down: `on_model_down` per boundary (`content`: review; `prompt`: rules only).
 - A custom regex timing out: review, with a finding naming the timeout.
 

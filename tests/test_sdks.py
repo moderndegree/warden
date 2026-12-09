@@ -160,6 +160,17 @@ class OpenAISDK(_ProxyBase):
         r = self.ask("list files")
         self.assertEqual((r.choices[0].finish_reason, r.choices[0].message.tool_calls), ("content_filter", None))
 
+    def test_responses_api(self):
+        r = self.c.responses.create(model="m", input="hi")
+        self.assertEqual(r.output_text, "Sure: the answer is 42.")
+        FakeUpstream.tool = ("Read", {"path": "notes.txt"})
+        FakeUpstream.thinking = "The user wants the notes."
+        with self.c.responses.stream(model="m", input="read the notes") as s:
+            final = s.get_final_response()
+        self.assertEqual([i.type for i in final.output], ["reasoning", "message", "function_call"])
+        self.assertEqual(json.loads(final.output[2].arguments), {"path": "notes.txt"})
+        self.assertIn("can't help", self.c.responses.create(model="m", input=INJECTION).output_text)
+
 
 @unittest.skipUnless(anthropic, "anthropic not installed")
 class AnthropicSDK(_ProxyBase):

@@ -12,7 +12,8 @@ Routes
     POST /v1/tool_call  {tool, input, session}       allow / ask / deny for an agent's tool call (core/toolcall.py)
     POST /v1/taint/clear {session}                   forget a session's taint (after a person reviewed it)
     POST /guardrail/{id}/version/{version}/apply     ApplyGuardrail-compatible (server/bedrock.py)
-    POST /v1/chat/completions, /v1/messages          guarding proxy, when --proxy is set (server/proxy.py)
+    POST /v1/chat/completions, /v1/responses,
+         /v1/messages                                guarding proxy, when --proxy is set (server/proxy.py)
 
 Security defaults
 - Binds loopback. A non-loopback address needs authentication (API keys, a token file, or mTLS); a public
@@ -61,6 +62,8 @@ DRAIN_MAX = 2 << 20                                   # past this, an oversized 
 MAX_CONNECTIONS = 64
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 APPLY = re.compile(r"^/guardrail/([^/]+)/version/([^/]+)/apply$")
+PROXY_ROUTES = {"/v1/chat/completions": ("openai", None), "/v1/responses": ("openai", "responses"),
+                "/v1/messages": ("anthropic", None)}
 DEFAULT_KEYS = "~/.config/warden/keys.json"
 
 
@@ -354,7 +357,7 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
 
         def do_POST(self):
             path = self.path.split("?")[0]
-            proxy_route = path in ("/v1/chat/completions", "/v1/messages")
+            proxy_route = path in PROXY_ROUTES
             if not self._auth(proxy_route):
                 if self._limited():                    # failed attempts spend the address's tokens
                     return
@@ -383,10 +386,10 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                         return self._send(400, {"error": "session is required"})
                     return self._send(200, {"cleared": guard.clear_taint(session)})
                 if proxy_route:
-                    want = "openai" if path == "/v1/chat/completions" else "anthropic"
+                    want, api = PROXY_ROUTES[path]
                     if proxy is None or proxy.flavor != want:
                         return self._send(404, {"error": "proxy not configured for this API"})
-                    return self._proxy(body)
+                    return self._proxy(body, api)
             except Exception as e:                 # noqa: BLE001 - keep serving; never echo the text
                 print(f"warden serve: {type(e).__name__} on {path}", file=sys.stderr, flush=True)
                 return self._send(500, {"error": "guard failed"})
@@ -426,15 +429,15 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
             except bedrock.BedrockError as e:
                 return self._aws_error(e.code, e.kind, e.message)
 
-        def _proxy(self, body):
+        def _proxy(self, body, api):
             try:
-                code, resp, stream = proxy.handle(body, dict(self.headers.items()), self.principal)
+                code, resp, stream = proxy.handle(body, dict(self.headers.items()), self.principal, api)
             except ProxyError as e:
                 return self._send(e.code, {"error": {"message": e.message}})
             if not stream or code != 200:
                 return self._send(code, resp)
             opts = body.get("stream_options")
-            chunks = list(proxy.sse(resp, isinstance(opts, dict) and bool(opts.get("include_usage"))))
+            chunks = list(proxy.sse(resp, isinstance(opts, dict) and bool(opts.get("include_usage")), api))
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")

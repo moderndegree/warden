@@ -224,7 +224,7 @@ of the safety models detects indirect injection, which is what warden's own rule
   caller's key, so one caller can't taint, read or clear another's.
 - **Limits:** a per-caller rate limit (`--rate`, `--burst`); request bodies up to 512 KiB (8 MiB on proxy routes,
   `--proxy-max-body-mib`); at most `--max-connections` (64) connections at once, more are closed unanswered.
-- **With `--proxy URL`:** it's also a guarding proxy for `/v1/chat/completions` and `/v1/messages` (and passes
+- **With `--proxy URL`:** it's also a guarding proxy for `/v1/chat/completions`, `/v1/responses` and `/v1/messages` (and passes
   `GET /v1/models` through). It checks:
   - the person's message and, as content, the tool results and text documents since the model's last turn;
   - the reply, its reasoning or thinking text, and every tool call in it.
@@ -234,8 +234,8 @@ of the safety models detects indirect injection, which is what warden's own rule
   about is refused, because nobody is there to ask (`--proxy-ask allow` lets it through, marked). System prompts
   are checked only with `--proxy-check-system`. Streaming is buffered, so no unchecked text reaches the client. A
   reply warden can't parse where it checks is refused (502), never passed on unchecked. Tested with the official
-  `openai` and `anthropic` Python SDKs against a llama.cpp server: plain, streamed, tool calls and a full tool loop
-  with thinking blocks sent back. Anthropic thinking blocks are signed, so one that would be masked or blocked is
+  `openai` (Chat Completions and Responses) and `anthropic` Python SDKs against a llama.cpp server: plain,
+  streamed, tool calls and a full tool loop with thinking or reasoning sent back. Anthropic thinking blocks are signed, so one that would be masked or blocked is
   removed, and the whole reply is refused if it also calls a tool. Server-run tool results (web fetch, code
   execution, MCP connector) are checked as content.
 - **Binding rules:**
@@ -489,8 +489,9 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) Â· [THREAT_MODEL.md](THREAT_MODEL.md) Â
 - **Bedrock compatibility is checked with the AWS SDK, not a live account.** CI runs boto3 against warden's
   ApplyGuardrail endpoint, the Bedrock detector and the importer, with AWS's own service models; a real Bedrock
   guardrail behind the detector or `import --guardrail-id` hasn't been exercised by the project.
-- **Proxy API coverage:** OpenAI Chat Completions and Anthropic Messages. The OpenAI Responses API
-  (`/v1/responses`) isn't proxied; use `warden serve` checks or a hook with clients that only speak it.
+- **Proxy API coverage:** OpenAI Chat Completions and Responses, Anthropic Messages. Not proxied: the Realtime
+  API, Assistants, batch and embeddings. A Responses conversation kept upstream (`previous_response_id`) keeps its
+  taint session only while the same warden process remembers it (the last 10,000 replies).
 - **Content-filter categories are mapped** from each safety model's taxonomy. Per-category recall is lower than
   overall recall; test them on your data (`evals/content_eval.py`).
 

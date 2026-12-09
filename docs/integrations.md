@@ -169,13 +169,14 @@ with `warden_guardrail.py` next to the config: `from warden.integrations.litellm
 
 ## Any OpenAI- or Anthropic-compatible client
 
-`warden serve --proxy https://api.example.com/v1` serves `/v1/chat/completions` or `/v1/messages`
-(`--proxy-flavor anthropic`), and passes `GET /v1/models` through for clients that list models first. Point the
-client's base URL at warden. The proxy checks the prompt, tool results and text documents, the reply (and its
+`warden serve --proxy https://api.example.com/v1` serves `/v1/chat/completions` and `/v1/responses` (the
+Responses API, which the OpenAI Agents SDK and Codex use), or `/v1/messages` with `--proxy-flavor anthropic`. It
+passes `GET /v1/models` through for clients that list models first. Point the client's base URL at warden. The proxy checks the prompt, tool results and text documents, the reply (and its
 reasoning or thinking text) and the model's tool calls. Streaming is buffered.
 
 Each conversation is a taint session. Send `X-Warden-Session: <conversation id>` if the client can, or the proxy
-derives one from the model and the opening messages. Tool calls in a reply that warden would *ask* about are refused
+derives one from the model and the opening messages (Responses API: a `previous_response_id` chain keeps its
+session). Tool calls in a reply that warden would *ask* about are refused
 (`--proxy-ask allow` passes them, marked in the reply's `warden` statuses). Add `--proxy-check-system` when the
 application puts retrieved text in the system prompt.
 

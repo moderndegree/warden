@@ -30,7 +30,7 @@ text, boundary, context
 | `warden/normalize/` | Unicode normalization, decoding (base64/hex/url/rot13, recursive), de-obfuscated views, hidden markup |
 | `warden/detectors/` | `base.Detector`; `rules/` (one module per family); `secrets`, `pii`; `sensitive` (entities, regexes, optional Presidio); `words`; `content` (classifiers: question-based or safety model); `topics`; `grounding`; `bedrock`; `model` (decision-model questions) |
 | `warden/backends/` | decision-model clients (`rules_only`, `openai_compat`, `systemone`, `module:Class`), circuit breaker, `endpoint_allowed` |
-| `warden/server/` | `warden serve`: auth (keys, token, mTLS), bind rules, rate limit, routes; `bedrock` (ApplyGuardrail shapes); `proxy` (OpenAI/Anthropic) |
+| `warden/server/` | `warden serve`: auth (keys, token, mTLS), bind rules, rate limit, routes; `bedrock` (ApplyGuardrail shapes); `proxy` (OpenAI Chat Completions, Anthropic Messages) and `responses` (OpenAI Responses) |
 | `warden/integrations/` | thin adapters: Claude Code, MCP, Strands, LiteLLM, Hermes, OpenCode |
 | `warden/` | `api` (Guard), `guard` (inspect), `cli`, `policy_cli`, `framing`, `telemetry`, `health`, `metrics`, `exporter`, `feedback`, `evaluate`, `testbed/` |
 

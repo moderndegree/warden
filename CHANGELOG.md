@@ -15,6 +15,10 @@ Add your change under **Unreleased** in the same pull request.
   (`pre_tool_call`, approval gate on ask), terminal output, MCP and file results, and replies
   (`transform_llm_output`). It also picks up policy file changes without a restart.
 - Open WebUI filter: an `outlet` that masks secrets and personal data in replies, or withholds them.
+- Proxy: the OpenAI Responses API (`/v1/responses`, used by the OpenAI Agents SDK and Codex) on an openai-flavor
+  proxy, with the same checks as Chat Completions: tool outputs as content, function/custom/local-shell calls
+  through the tool-call check, reasoning items kept with their calls, server-run tool results as content, a
+  `previous_response_id` chain on one taint session, and buffered streaming in the documented event sequence.
 - `tests/test_sdks.py`: warden checked by the client SDKs people use. boto3 against the ApplyGuardrail endpoint,
   the Bedrock detector and the importer (AWS's own service models); the `openai` and `anthropic` SDKs through the
   proxy, streamed and not. CI installs them on Python 3.13.

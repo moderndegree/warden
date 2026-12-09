@@ -1,4 +1,5 @@
-"""Guarding proxy for OpenAI-compatible (/v1/chat/completions) and Anthropic-compatible (/v1/messages) APIs.
+"""Guarding proxy for OpenAI-compatible (/v1/chat/completions, /v1/responses: server/responses.py) and
+Anthropic-compatible (/v1/messages) APIs.
 
     request ──► prompt check (the person's text) + content check (tool results and documents)
                  since the last assistant turn; flagged content taints the conversation's session
@@ -52,6 +53,7 @@ SESSION_HEADER = "x-warden-session"
 MAX_SESSION = 200
 REFUSED_TOOL = "Blocked by guardrail: a tool call in the reply was {}."
 TOOL_USE = ("tool_use", "server_tool_use", "mcp_tool_use")
+TEXT_TYPES = ("text", "input_text", "output_text")      # Chat Completions/Messages, and Responses parts
 
 
 class ProxyError(Exception):
@@ -86,13 +88,13 @@ def _json_or_text(v):
     return v
 
 
-def _text_of(content):
-    """The text of a message content: a string, or the text blocks of a list."""
+def _text_of(content, kinds=TEXT_TYPES):
+    """The text of a message content: a string, or the text parts of a list."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return "\n".join(b.get("text", "") for b in content
-                         if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str))
+        return "\n".join(b["text"] for b in content
+                         if isinstance(b, dict) and b.get("type") in kinds and isinstance(b.get("text"), str))
     return ""
 
 
@@ -102,7 +104,7 @@ def _set_text(holder, key, new):
     if isinstance(c, str):
         holder[key] = new
     elif isinstance(c, list):
-        texts = [b for b in c if isinstance(b, dict) and b.get("type") == "text"]
+        texts = [b for b in c if isinstance(b, dict) and b.get("type") in TEXT_TYPES]
         if texts:
             texts[0]["text"] = new
             for b in texts[1:]:
@@ -137,14 +139,22 @@ class Proxy:
         base = upstream.rstrip("/")
         self.url = base + ("/chat/completions" if flavor == "openai" else "/messages")
         self.models_url = base + "/models"           # model discovery passes through unchecked: no user text
+        self.responses_url = base + "/responses"
+        if flavor == "openai":
+            from .responses import Responses           # imports this module: loaded here, not at the top
+            self.responses = Responses(self)
+        else:
+            self.responses = None
         self.key = os.environ.get(api_key_env, "") if api_key_env else ""
         if api_key_env and not self.key:
             raise ValueError(f"proxy api_key_env {api_key_env} is not set")
 
     # ---- session ----------------------------------------------------------------------------------------------
-    def session(self, body, headers, principal=None):
+    def session(self, body, headers, principal=None, api=None):
         """The conversation's taint session: X-Warden-Session, else a hash of what opens the conversation."""
         sid = (_header(headers, SESSION_HEADER) or "").strip()[:MAX_SESSION]
+        if api == "responses":
+            return self.responses.session(body, sid, principal)
         if not sid:
             msgs = [m for m in body.get("messages") or [] if isinstance(m, dict)]
             first = lambda role: next((_text_of(m.get("content")) for m in msgs if m.get("role") in role), "")
@@ -180,10 +190,10 @@ class Proxy:
                 out.append(("prompt", m, "content"))
         return out
 
-    def _inbound(self, body, session):
-        """Check the request; returns (blocked_result or None, statuses). Masks in place; taints the session."""
+    def _inbound(self, targets, session):
+        """Check the request's texts; returns (blocked_result or None, statuses). Masks in place; taints the session."""
         statuses = []
-        for boundary, holder, key in self._targets(body):
+        for boundary, holder, key in targets:
             text = _text_of(holder.get(key))
             if not text.strip():
                 continue
@@ -202,12 +212,14 @@ class Proxy:
         statuses.append({"boundary": "output", "status": r["verdict"], **({"part": what} if what != "output" else {})})
         return r
 
-    def _tool_decision(self, name, args, session, statuses):
+    def _tool_refusal(self, name, args, session, statuses):
+        """Check one tool call in a reply: the refusal message if it may not run, else None."""
         d = self.guard.tool_call(name, args if args is not None else {}, session)
-        refused = d["decision"] == "deny" or (d["decision"] == "ask" and self.on_ask == "deny")
         statuses.append({"boundary": "tool_call", "status": d["decision"], "tool": str(name)[:100],
                          **({"reason": d["reason"]} if d["decision"] != "allow" else {})})
-        return refused, d["decision"]
+        if d["decision"] == "deny" or (d["decision"] == "ask" and self.on_ask == "deny"):
+            return REFUSED_TOOL.format("denied" if d["decision"] == "deny" else "held for approval")
+        return None
 
     def _query(self, body):
         for m in reversed(body.get("messages") or []):
@@ -254,27 +266,36 @@ class Proxy:
                 "content": [{"type": "text", "text": message}], "stop_reason": "refusal", "stop_sequence": None,
                 "usage": {"input_tokens": 0, "output_tokens": 0}, "warden": statuses}
 
-    def handle(self, body, headers, principal=None):
-        """Returns (status, response dict, stream: bool)."""
-        if not isinstance(body.get("messages"), list):
+    def handle(self, body, headers, principal=None, api=None):
+        """Returns (status, response dict, stream: bool). `api="responses"`: the OpenAI Responses API."""
+        rs = self.responses if api == "responses" else None
+        if api == "responses" and rs is None:
+            raise ProxyError(404, "the Responses API needs an openai-flavor proxy")
+        if rs is None and not isinstance(body.get("messages"), list):
             raise ProxyError(400, "messages must be an array")
         stream = bool(body.get("stream"))
-        session = self.session(body, headers, principal)
-        blocked, statuses = self._inbound(body, session)
+        try:
+            session = self.session(body, headers, principal, api)
+            targets = rs.targets(body) if rs else self._targets(body)
+        except ValueError as e:
+            raise ProxyError(400, str(e)) from e
+        blocked, statuses = self._inbound(targets, session)
         if blocked:
             msg = blocked.get("blocked_message") or "Blocked by guardrail."
-            return 200, self._refusal(body, msg, statuses), stream
+            return 200, (rs.refusal if rs else self._refusal)(body, msg, statuses), stream
         up = {k: v for k, v in body.items() if k not in ("stream", "stream_options")}
-        code, resp = self._call(up, headers)
+        code, resp = self._call(up, headers, self.responses_url if rs else None)
         if code != 200:
             return code, resp, False
         if not isinstance(resp, dict):
             raise _malformed("not an object")
-        query = self._query(body)
-        if self.flavor == "openai":
-            self._openai_reply(resp, query, session, statuses)
+        if rs:
+            rs.reply(resp, rs.query(body), session, statuses, _malformed)
+            rs.remember(resp, session)
+        elif self.flavor == "openai":
+            self._openai_reply(resp, self._query(body), session, statuses)
         else:
-            self._anthropic_reply(resp, query, session, statuses)
+            self._anthropic_reply(resp, self._query(body), session, statuses)
         resp["warden"] = statuses
         return 200, resp, stream
 
@@ -310,10 +331,9 @@ class Proxy:
                     m["content"] = r["redacted"]
             fns = [tc["function"] for tc in calls] + ([m["function_call"]] if m.get("function_call") else [])
             for f in fns:                                            # function_call: the legacy single call
-                refused, decision = self._tool_decision(f.get("name") or "", _json_or_text(f.get("arguments")),
-                                                        session, statuses)
-                if refused:
-                    self._refuse_choice(ch, REFUSED_TOOL.format("denied" if decision == "deny" else "held for approval"))
+                refusal = self._tool_refusal(f.get("name") or "", _json_or_text(f.get("arguments")), session, statuses)
+                if refusal:
+                    self._refuse_choice(ch, refusal)
                     break
 
     @staticmethod
@@ -363,9 +383,8 @@ class Proxy:
         if refusal is None:
             for b in calls:
                 if b.get("type") == "tool_use":                   # server and MCP tools already ran upstream
-                    refused, decision = self._tool_decision(b.get("name") or "", b.get("input"), session, statuses)
-                    if refused:
-                        refusal = REFUSED_TOOL.format("denied" if decision == "deny" else "held for approval")
+                    refusal = self._tool_refusal(b.get("name") or "", b.get("input"), session, statuses)
+                    if refusal:
                         break
         if refusal is not None:
             resp["content"] = [{"type": "text", "text": refusal}]
@@ -374,9 +393,12 @@ class Proxy:
             resp["content"] = kept
 
     # ---- server-sent events (buffered) ------------------------------------------------------------------------
-    def sse(self, resp, include_usage=False):
+    def sse(self, resp, include_usage=False, api=None):
         """The checked reply as a sequence of SSE byte strings. Blocks the stream format can't build piecewise
         (server tool results, redacted thinking, ...) are sent whole in content_block_start."""
+        if api == "responses":
+            yield from self.responses.sse(resp)
+            return
         def ev(obj, name=None):
             return ((f"event: {name}\n" if name else "") + f"data: {json.dumps(obj)}\n\n").encode()
 

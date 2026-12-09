@@ -109,12 +109,26 @@ class AgentPaths(unittest.TestCase):
             p.guard.tool_call = lambda name, args, session: check_tool_call(self.g, name, args, session, self.taint)
             reply = self.shape(r)
             p._call = lambda body, headers, url=None, reply=reply: (200, json.loads(json.dumps(reply)))
-            body = {"model": "m", "messages": [{"role": r.choice(["user", "tool", "assistant", "system"]),
-                                                "content": self.shape(r)} for _ in range(r.randint(0, 4))]}
+            api = "responses" if flavor == "openai" and i % 4 == 0 else None
+            items = [{"role": r.choice(["user", "tool", "assistant", "system"]), "content": self.shape(r)}
+                     for _ in range(r.randint(0, 4))]
+            if api:
+                items += [{"type": r.choice(["function_call_output", "function_call", "reasoning", "message"]),
+                           "output": self.shape(r), "role": "user", "content": self.shape(r)}]
+                body = {"model": "m", "input": r.choice([items, self.shape(r)]), "instructions": self.shape(r),
+                        "stream": bool(i % 3)}
+                reply = {"output": [{"type": r.choice(["message", "reasoning", "function_call", "mcp_call",
+                                                       "custom_tool_call", "local_shell_call"]),
+                                     "content": self.shape(r), "summary": self.shape(r), "name": self.shape(r),
+                                     "arguments": self.shape(r), "output": self.shape(r), "action": self.shape(r)}
+                                    for _ in range(r.randint(0, 3))]} if i % 8 else reply
+                p._call = lambda body, headers, url=None, reply=reply: (200, json.loads(json.dumps(reply)))
+            else:
+                body = {"model": "m", "messages": items}
             try:
-                code, out, stream = p.handle(body, {}, None)
+                code, out, stream = p.handle(body, {}, None, api)
                 json.dumps(out)
-                for chunk in p.sse(out) if stream and code == 200 else ():
+                for chunk in p.sse(out, api=api) if stream and code == 200 else ():
                     self.assertIsInstance(chunk, bytes)
             except ProxyError:
                 pass
