@@ -330,15 +330,16 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
             path = self.path.split("?")[0]
             if path == "/healthz":
                 return self._send(200, {"ok": True})
-            if path == "/readyz":
-                if not self._auth():
-                    if self._limited():
-                        return
-                    return self._send(401, {"error": "unauthorized"})
+            if path == "/readyz":                      # probes carry no key: they get the status, callers the details
+                authed = self._auth()
+                if not authed and self._limited():
+                    return
                 b = guard._backend()
                 up = None if b is None else bool(b.health())
-                return self._send(200 if up is not False else 503,
-                                  {"ok": up is not False, "policy": guard.policy.ref, "model_up": up})
+                body = {"ok": up is not False}
+                if authed:
+                    body.update(policy=guard.policy.ref, model_up=up)
+                return self._send(200 if up is not False else 503, body)
             if path == "/v1/models":
                 if not self._auth(True):
                     if self._limited():

@@ -10,11 +10,14 @@ Reply (`output` items):
 - `message` text is checked at `output` (masked in place, or the reply is refused);
 - `reasoning` items (summary and reasoning text) too; the API needs a reasoning item back with the function call it
   precedes, so one that would be masked or blocked is removed, and the reply is refused if it also calls a tool;
-- `function_call`, `custom_tool_call` and `local_shell_call` run on the client: each goes through the tool-call check;
-- results of tools the API runs itself (`mcp_call` output, code interpreter logs, file search results) are content.
+- items the client acts on (`function_call`, `custom_tool_call`, `shell_call`, `local_shell_call`, `apply_patch_call`,
+  `computer_call`, `mcp_approval_request`, and any other `*_call` the API doesn't run itself) each go through the
+  tool-call check;
+- results of tools the API runs itself (`mcp_call` output, code interpreter logs, file search results) are content,
+  and, since they reach the client in the reply, masked in place as the output check would mask them.
 
 Session: `X-Warden-Session`, else the session of `previous_response_id` (remembered in memory for the last
-10,000 replies), else a hash of the first user message.
+10,000 replies; an unknown one gets its own session, never a shared one), else a hash of the first user message.
 A reply warden can't read where it checks is refused (502), as in the other APIs.
 """
 import json
@@ -24,12 +27,16 @@ from collections import OrderedDict
 
 from .proxy import _json_or_text, _strings, _text_of, conversation_id
 
+# Items the client acts on: (key holding the tool name, or the name itself, key holding the arguments). Any other
+# *_call item that isn't one the API runs itself is checked too, named by its type, with the whole item as arguments.
 CLIENT_CALLS = {"function_call": ("name", "arguments"), "custom_tool_call": ("name", "input"),
-                "local_shell_call": (None, "action")}
+                "local_shell_call": ("=local_shell", "action"), "shell_call": ("=shell", "action"),
+                "apply_patch_call": ("=apply_patch", "operation"), "computer_call": ("=computer", "action"),
+                "mcp_approval_request": ("name", "arguments")}
 SERVER_RESULTS = {"mcp_call": ("output", "error"), "code_interpreter_call": ("outputs",),
                   "file_search_call": ("results",)}
-MODEL_ITEMS = ("reasoning", "function_call", "custom_tool_call", "local_shell_call", "web_search_call",
-               "file_search_call", "computer_call", "code_interpreter_call", "mcp_call", "image_generation_call")
+SERVER_CALLS = ("web_search_call", "file_search_call", "code_interpreter_call", "mcp_call", "image_generation_call",
+                "mcp_list_tools")
 MAX_REMEMBERED = 10_000
 
 
@@ -49,7 +56,26 @@ def _items(body):
 
 
 def _kind(item):
-    return item.get("type") or ("message" if "role" in item else None)
+    kind = item.get("type") or ("message" if "role" in item else None)
+    return kind if isinstance(kind, str) else None
+
+
+def _client_call(item):
+    """(name, arguments) of an item the client acts on, else None."""
+    kind = _kind(item)
+    if kind in CLIENT_CALLS:
+        name_key, args_key = CLIENT_CALLS[kind]
+        name = name_key[1:] if name_key.startswith("=") else item.get(name_key)
+        return str(name or ""), _json_or_text(item.get(args_key))
+    if isinstance(kind, str) and kind.endswith("_call") and kind not in SERVER_CALLS:
+        return kind, {k: v for k, v in item.items() if k not in ("type", "id", "status")}
+    return None
+
+
+def _model_item(item):
+    kind = _kind(item)
+    return kind == "reasoning" or kind in SERVER_CALLS or _client_call(item) is not None or (
+        kind == "message" and item.get("role") == "assistant")
 
 
 class Responses:
@@ -63,10 +89,13 @@ class Responses:
         prev = body.get("previous_response_id")
         if header_sid:
             return header_sid
-        if isinstance(prev, str) and prev in self.sessions:
-            return self.sessions[prev]
+        if isinstance(prev, str) and prev:
+            # a chain warden doesn't remember (restart, another replica): its own session, never a shared one
+            return self.sessions.get(prev) or conversation_id("responses-after", prev)
         first = next((_text_of(i.get("content")) for i in _items(body)
-                      if _kind(i) == "message" and i.get("role") == "user"), "")
+                      if _kind(i) == "message" and i.get("role") == "user"), None)
+        if first is None:                             # no user message to key on: the whole opening
+            first = json.dumps(body.get("input"), sort_keys=True, default=str)[:4000]
         return conversation_id("responses", first)
 
     def remember(self, resp, session):
@@ -86,9 +115,7 @@ class Responses:
                 out.append(("content", body, "instructions"))
             out += [("content", i, "content") for i in items
                     if _kind(i) == "message" and i.get("role") in ("system", "developer")]
-        last_model = max((n for n, i in enumerate(items)
-                          if _kind(i) in MODEL_ITEMS or (_kind(i) == "message" and i.get("role") == "assistant")),
-                         default=-1)
+        last_model = max((n for n, i in enumerate(items) if _model_item(i)), default=-1)
         for i in items[last_model + 1:]:
             kind = _kind(i)
             if isinstance(kind, str) and kind.endswith("_output"):
@@ -110,10 +137,10 @@ class Responses:
         out = resp.get("output")
         if not isinstance(out, list) or not all(isinstance(i, dict) for i in out):
             raise malformed("output")
-        calls = [i for i in out if i.get("type") in CLIENT_CALLS]
+        calls = [c for c in map(_client_call, out) if c]
         refusal, kept = None, []
         for item in out:
-            kind = item.get("type")
+            kind = _kind(item)
             if kind == "message":
                 parts = item.get("content")
                 if not isinstance(parts, list) or not all(
@@ -149,19 +176,18 @@ class Responses:
                     self.p.guard.note_content(r, text, session)
                     if r["verdict"] == "block" or r["action"] in ("quarantine", "refuse"):
                         refusal = r.get("blocked_message") or "Blocked by guardrail."
+                    else:
+                        for k in SERVER_RESULTS[kind]:
+                            if k in item:
+                                item[k] = self.p._mask_server_result(item[k], text, query, statuses, RESULT_KEYS)
             kept.append(item)
         if refusal is None:
-            for item in calls:
-                name_key, args_key = CLIENT_CALLS[item["type"]]
-                name = item.get(name_key) if name_key else "local_shell"
-                refusal = self.p._tool_refusal(name or "", _json_or_text(item.get(args_key)), session, statuses)
+            for name, args in calls:
+                refusal = self.p._tool_refusal(name, args, session, statuses)
                 if refusal:
                     break
-        if refusal is not None:
-            resp["output"] = [_message(refusal)]
-            resp.pop("output_text", None)
-        else:
-            resp["output"] = kept
+        resp.pop("output_text", None)                # a convenience copy of the text, maybe unmasked: clients rebuild it
+        resp["output"] = [_message(refusal)] if refusal is not None else kept
 
     def refusal(self, body, message, statuses):
         return {"id": f"resp_warden_{uuid.uuid4().hex[:12]}", "object": "response", "created_at": int(time.time()),

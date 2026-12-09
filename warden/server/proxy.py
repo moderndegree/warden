@@ -10,7 +10,8 @@ Anthropic-compatible (/v1/messages) APIs.
 - A blocked request never reaches the upstream: the client gets a normal-looking reply whose text is the
   boundary's blocked_message (OpenAI finish_reason "content_filter"; Anthropic stop_reason "refusal").
 - **Session:** the `X-Warden-Session` header names the conversation. Without it, the session is a hash of the
-  conversation's first user message, which clients resend on every turn. Every reply carries the session id in an
+  conversation's first user message and its system prompt without digits (a date there can change), which clients
+  resend on every turn. Every reply carries the session id in an
   `X-Warden-Session` header, so a person can clear it (`warden taint clear`, `/v1/taint/clear`). With auth on,
   sessions are scoped to the caller. A tool result or document that is flagged taints the session, so later tool
   calls in the model's replies are judged with it (core/toolcall.py): a call that repeats a URL, address or
@@ -42,6 +43,7 @@ Anthropic-compatible (/v1/messages) APIs.
 import hashlib
 import json
 import os
+import re
 import time
 import urllib.error
 import uuid
@@ -67,7 +69,10 @@ def _malformed(what):
     return ProxyError(502, f"upstream reply has an unexpected shape ({what}); not passed on unchecked")
 
 
-def _strings(v, depth=0, keys=("text", "content", "source", "data", "stdout", "stderr", "title", "url")):
+RESULT_KEYS = ("text", "content", "source", "data", "stdout", "stderr", "title", "url")
+
+
+def _strings(v, depth=0, keys=RESULT_KEYS):
     """The text a server-tool result carries: strings under the keys above, nested (bounded)."""
     if depth > 6:
         return []
@@ -122,8 +127,11 @@ def _document_text(block):
     return None
 
 
-def conversation_id(api, first_user_text):
-    return "conv-" + hashlib.sha256(json.dumps([api, first_user_text]).encode("utf-8", "surrogatepass")).hexdigest()[:32]
+_DIGITS = re.compile(r"\d+")
+
+
+def conversation_id(*opening):
+    return "conv-" + hashlib.sha256(json.dumps(opening).encode("utf-8", "surrogatepass")).hexdigest()[:32]
 
 
 def _header(headers, name):
@@ -156,16 +164,19 @@ class Proxy:
 
     # ---- session ----------------------------------------------------------------------------------------------
     def session(self, body, headers, api=None):
-        """The conversation's taint session id (before scoping to the caller): X-Warden-Session, else a hash of the
-        conversation's first user message, which clients resend on every turn. The model and system prompt are left
-        out: they can change mid-conversation (a model switch, a date in the system prompt), and taint must not."""
+        """The conversation's taint session id (before scoping to the caller): X-Warden-Session, else a hash of what
+        opens the conversation, which clients resend on every turn: the first user message, and the system prompt
+        without its digits. The model and the digits (a date, a counter) can change mid-conversation; taint must
+        not. Conversations that open identically share a session: send X-Warden-Session to keep them apart."""
         sid = (_header(headers, SESSION_HEADER) or "").strip()[:MAX_SESSION]
         if api == "responses":
             return self.responses.session(body, sid)
         if not sid:
             msgs = [m for m in body.get("messages") or [] if isinstance(m, dict)]
             first = next((_text_of(m.get("content")) for m in msgs if m.get("role") == "user"), "")
-            sid = conversation_id(self.flavor, first)
+            system = _text_of(body.get("system")) or next(
+                (_text_of(m.get("content")) for m in msgs if m.get("role") in ("system", "developer")), "")
+            sid = conversation_id(self.flavor, first, _DIGITS.sub("", system)[:2000])
         return sid
 
     # ---- checks -----------------------------------------------------------------------------------------------
@@ -216,6 +227,30 @@ class Proxy:
         r = self.guard.result(text, "output", {"query": query} if query else None)
         statuses.append({"boundary": "output", "status": r["verdict"], **({"part": what} if what != "output" else {})})
         return r
+
+    def _mask_server_result(self, v, text, query, statuses, keys=RESULT_KEYS):
+        """A server-run tool's result reaches the client in the reply, like output: mask what the output check masks,
+        in place, string by string."""
+        r = self._output(text, query, statuses, "tool_result")
+        return self._mask_strings(v, keys) if r.get("redactions") else v
+
+    def _mask_strings(self, v, keys=RESULT_KEYS):
+        """Mask, in place, each string a tool result carries (see _strings), checked one by one at output."""
+        def mask(x, depth=0):
+            if depth > 6:
+                return x
+            if isinstance(x, str):
+                r = self.guard.result(x, "output", use_model=False) if x.strip() else None
+                return r["redacted"] if r and r.get("redactions") else x
+            if isinstance(x, list):
+                for i in range(min(len(x), 200)):
+                    x[i] = mask(x[i], depth + 1)
+            elif isinstance(x, dict):
+                for k in keys:
+                    if k in x:
+                        x[k] = mask(x[k], depth + 1)
+            return x
+        return mask(v)
 
     def _tool_refusal(self, name, args, session, statuses):
         """Check one tool call in a reply: the refusal message if it may not run, else None."""
@@ -315,8 +350,8 @@ class Proxy:
             if not isinstance(m, dict):
                 raise _malformed("message")
             calls = m.get("tool_calls") or []
-            if not isinstance(calls, list) or not all(isinstance(tc, dict) and isinstance(tc.get("function"), dict)
-                                                      for tc in calls):
+            if not isinstance(calls, list) or not all(isinstance(tc, dict) and (
+                    isinstance(tc.get("function"), dict) or isinstance(tc.get("custom"), dict)) for tc in calls):
                 raise _malformed("tool_calls")
             if m.get("function_call") is not None and not isinstance(m["function_call"], dict):
                 raise _malformed("function_call")
@@ -327,18 +362,26 @@ class Proxy:
                         m.pop(key)
                     elif r.get("redactions"):
                         m[key] = r["redacted"]
-            if m.get("content") is not None and not isinstance(m["content"], str):
+            c = m.get("content")
+            if c is not None and not isinstance(c, str) and not (isinstance(c, list) and all(
+                    isinstance(p, dict) and (p.get("type") not in TEXT_TYPES or isinstance(p.get("text"), str))
+                    for p in c)):
                 raise _malformed("message content")
-            if (m.get("content") or "").strip():
-                r = self._output(m["content"], query, statuses)
+            text = _text_of(m.get("content"))                         # a string, or text parts
+            if text.strip():
+                r = self._output(text, query, statuses)
                 if r["verdict"] == "block":
                     self._refuse_choice(ch, r.get("blocked_message") or "Blocked by guardrail.")
                     continue
                 if r.get("redactions"):
-                    m["content"] = r["redacted"]
-            fns = [tc["function"] for tc in calls] + ([m["function_call"]] if m.get("function_call") else [])
-            for f in fns:                                            # function_call: the legacy single call
-                refusal = self._tool_refusal(f.get("name") or "", _json_or_text(f.get("arguments")), session, statuses)
+                    _set_text(m, "content", r["redacted"])
+            # function tools, custom (free-form) tools, and the legacy single function_call
+            fns = [(tc["function"].get("name"), _json_or_text(tc["function"].get("arguments"))) if "function" in tc
+                   else (tc["custom"].get("name"), tc["custom"].get("input")) for tc in calls]
+            if m.get("function_call"):
+                fns.append((m["function_call"].get("name"), _json_or_text(m["function_call"].get("arguments"))))
+            for name, args in fns:
+                refusal = self._tool_refusal(name or "", args, session, statuses)
                 if refusal:
                     self._refuse_choice(ch, refusal)
                     break
@@ -375,6 +418,8 @@ class Proxy:
                     self.guard.note_content(r, text, session)
                     if r["verdict"] == "block" or r["action"] in ("quarantine", "refuse"):
                         refusal = r.get("blocked_message") or "Blocked by guardrail."
+                    else:
+                        b["content"] = self._mask_server_result(b.get("content"), text, query, statuses)
             kept.append(b)
         blocks = [b for b in kept if b.get("type") == "text" and isinstance(b.get("text"), str)]
         text = "\n".join(b["text"] for b in blocks)
@@ -386,6 +431,7 @@ class Proxy:
                 blocks[0]["text"] = r["redacted"]
                 for b in blocks[1:]:
                     b["text"] = ""
+                for b in blocks:                              # cited_text can quote the masked value
                     b.pop("citations", None)
         if refusal is None:
             for b in calls:
@@ -414,7 +460,7 @@ class Proxy:
                     "model": resp.get("model")}
             for ch in resp.get("choices") or []:
                 m = ch.get("message") or {}
-                delta = {"role": "assistant", "content": m.get("content") or ""}
+                delta = {"role": "assistant", "content": _text_of(m.get("content"))}
                 for key in ("reasoning_content", "reasoning", "refusal", "function_call"):
                     if m.get(key) is not None:
                         delta[key] = m[key]

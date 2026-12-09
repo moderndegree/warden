@@ -229,7 +229,7 @@ of the safety models detects indirect injection, which is what warden's own rule
   - the person's message and, as content, the tool results and text documents since the model's last turn;
   - the reply, its reasoning or thinking text, and every tool call in it.
 
-  Each conversation is a taint session: `X-Warden-Session`, or a hash of the model and the opening messages. A
+  Each conversation is a taint session: `X-Warden-Session`, or a hash of the opening messages (echoed back). A
   flagged tool result taints it, and later tool calls are judged with that taint. A tool call warden would *ask*
   about is refused, because nobody is there to ask (`--proxy-ask allow` lets it through, marked). System prompts
   are checked only with `--proxy-check-system`. Streaming is buffered, so no unchecked text reaches the client. A
@@ -481,8 +481,10 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) Â· [THREAT_MODEL.md](THREAT_MODEL.md) Â
 - **`warden mcp` is advisory.** The agent decides whether to call it. Enforce with hooks or the proxy where you can.
 - **Hooks can't rewrite a prompt.** The Claude Code hook blocks a prompt that carries a secret. Personal data in a
   prompt goes ahead with a note. Use the proxy to mask it.
-- **The proxy derives a session from the opening messages** when the client doesn't send `X-Warden-Session`. Two
-  conversations that open identically share taint.
+- **The proxy derives a session from the opening messages** when the client doesn't send `X-Warden-Session` (the
+  first user message and the system prompt without digits; Responses: the `previous_response_id` chain). Two
+  conversations that open identically share taint, and a Responses chain started before a restart or on another
+  replica starts a new session. Send `X-Warden-Session` where you can; replies echo the id in use.
 - **Very long content is sampled** by the model (24 windows, about 12 KB). The rules still see every character.
 - **Streaming through the proxy is buffered.** You get the whole checked reply at once.
 - **Session taint is per host.** With several replicas, pin a session to one instance or accept per-instance taint.

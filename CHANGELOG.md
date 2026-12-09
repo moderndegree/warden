@@ -77,6 +77,23 @@ Add your change under **Unreleased** in the same pull request.
   - the proxy's derived session hashed the model and system prompt, so a model switch or a changing date lost
     the taint; it hashes the first user message now, and every proxy reply returns the id in `X-Warden-Session`
     so a person can clear it.
+- From a second review (of the changes after 0.1.0rc3):
+  - the read-only tool entry matched after any `_`, so `complete_task` or `add_to_list` passed as read-only. It
+    matches a whole name or an MCP `__` segment, and names ending in a risky verb (`list_and_delete`) ask;
+  - evidence found in a decoded view (leetspeak, lookalikes) couldn't be located in the raw text, so the URL it
+    named was only a weak indicator; then every host on the page is strong;
+  - Responses: `computer_call`, `shell_call`, `apply_patch_call`, `mcp_approval_request` and any other `*_call`
+    the client acts on skipped the tool-call check; the top-level `output_text` copy kept unmasked text; an
+    unknown `previous_response_id` (after a restart) fell back to a session shared by every continuation;
+  - server-run tool results (Anthropic `*_tool_result`, Responses `mcp_call` and friends) were never masked; they
+    reach the client like output and are masked as output now. Citations are dropped from every text block of a
+    masked reply;
+  - Chat Completions custom tool calls (`type: custom`) and list content got a 502; both are checked now, and
+    bare strings in list content are still refused;
+  - the derived proxy session includes the system prompt without digits again, so conversations that open with
+    the same message but a different system prompt don't share taint;
+  - `/readyz` needed auth when keys were set, so Kubernetes readiness probes got 401 and the pod never became
+    Ready. Without a key it answers the status only.
 
 
 ### Changed

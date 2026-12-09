@@ -91,7 +91,7 @@
     "action": "block",
     "max_source_chars": 6000
   },
-  "_tool_calls_comment": "Tool calls (the tool_call boundary). The first add_tools or tools entry whose match (a regex searched in the tool name) matches decides; if_tainted applies once the session has read flagged content; a tool no entry matches gets default, and default_if_tainted once tainted. Names match after a _ too, so MCP names in any client's form (mcp__srv__send_x, mcp_srv_send_x, srv_send_x) match. To add your agent's names, use add_tools in your policy: overriding tools replaces this whole list. Secrets in the arguments: ask, deny when tainted. Arguments that repeat a URL host, email, IP, credential path or command from flagged content, or min_overlap 8-word shingles of it, are denied. Taint lasts taint_ttl_s after the last flagged read, per worst status. Integrations (Claude Code PreToolUse, Strands, OpenCode, Hermes, MCP, the proxy) call this.",
+  "_tool_calls_comment": "Tool calls (the tool_call boundary). The first add_tools or tools entry whose match (a regex searched in the tool name) matches decides; if_tainted applies once the session has read flagged content; a tool no entry matches gets default, and default_if_tainted once tainted. Risky names match after any _, so MCP names in any client's form (mcp__srv__send_x, mcp_srv_send_x, srv_send_x) match; the read-only entry matches only a whole name or an MCP __ segment, so complete_task isn't read-only. To add your agent's names, use add_tools in your policy: overriding tools replaces this whole list. Secrets in the arguments: ask, deny when tainted. Arguments that repeat a URL host, email, IP, credential path or command from flagged content, or min_overlap 8-word shingles of it, are denied. Taint lasts taint_ttl_s after the last flagged read, per worst status. Integrations (Claude Code PreToolUse, Strands, OpenCode, Hermes, MCP, the proxy) call this.",
   "tool_calls": {
     "tools": [
       {
@@ -110,12 +110,12 @@
         "if_tainted": "ask"
       },
       {
-        "match": "(?i)(^|_)((send|post|create|update|delete|remove|upload|publish|push|merge|share|transfer|pay|invite|grant|write|exec|execute|run|deploy|fetch|http|shell|bash|browser|download|open|navigate)_\\w+)$",
+        "match": "(?i)(^|_)((send|post|create|update|delete|remove|upload|publish|push|merge|share|transfer|pay|invite|grant|write|exec|execute|run|deploy|fetch|http|shell|bash|browser|download|open|navigate)(_\\w+)?)$",
         "decision": "allow",
         "if_tainted": "ask"
       },
       {
-        "match": "(?i)(^|_)(read|read_file|view|glob|grep|ls|list\\w*|get_\\w+|describe\\w*|find\\w*|todowrite|task)$",
+        "match": "(?i)(^|__)(read|read_file|view|glob|grep|ls|list\\w*|get_\\w+|describe\\w*|find\\w*|todowrite|task)$",
         "decision": "allow"
       }
     ],

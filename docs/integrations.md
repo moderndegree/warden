@@ -175,7 +175,7 @@ passes `GET /v1/models` through for clients that list models first. Point the cl
 reasoning or thinking text) and the model's tool calls. Streaming is buffered.
 
 Each conversation is a taint session. Send `X-Warden-Session: <conversation id>` if the client can, or the proxy
-derives one from the model and the opening messages (Responses API: a `previous_response_id` chain keeps its
+derives one from the opening messages and echoes it in the `X-Warden-Session` reply header (Responses API: a `previous_response_id` chain keeps its
 session). Tool calls in a reply that warden would *ask* about are refused
 (`--proxy-ask allow` passes them, marked in the reply's `warden` statuses). Add `--proxy-check-system` when the
 application puts retrieved text in the system prompt.
