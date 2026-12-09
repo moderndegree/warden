@@ -13,12 +13,12 @@ can see what is checked and what isn't. The API facts behind each integration ar
 
 **Session taint.** Once a session has read flagged content, the `tool_calls` policy makes shell, write, network and
 send tools ask first, and denies a call that repeats a host, address, path or command from the flagged content.
-Integrations that see both tool results and tool calls get this: the proxy, `warden mcp` (when the agent passes a
-session), Hermes, OpenCode, Claude Code and Strands. A person clears a session with `warden taint clear SESSION`.
+Integrations that see both tool results and tool calls get this: the proxy, `warden mcp-proxy`, `warden mcp` (when
+the agent passes a session), Hermes, OpenCode, Claude Code and Strands. A person clears a session with `warden taint clear SESSION`.
 If your agent's tool names aren't covered by the packaged `tool_calls.tools` patterns, add them in your policy (see
 [Your agent's tool names](#your-agents-tool-names)).
 
-**Tiers.** `warden serve` (with the proxy), `warden mcp` and the Python API are **tier 1**: maintained with the
+**Tiers.** `warden serve` (with the proxy), `warden mcp`, `warden mcp-proxy` and the Python API are **tier 1**: maintained with the
 project, tested end to end in CI, never shipped broken. The agent-specific sections below (Hermes, OpenCode, Claude
 Code, Open WebUI, Nod, n8n, LiteLLM, Strands) are **community** integrations: best-effort, since each follows
 another project's plugin API.
@@ -198,6 +198,32 @@ agent = Agent(hooks=[WardenHooks()])
 ```
 
 ## MCP clients
+
+### Enforced: `warden mcp-proxy`
+
+Put warden in front of any stdio MCP server by changing only the client's config. The server's command goes after
+`--`:
+
+```json
+{"mcpServers": {"files": {"command": "warden",
+  "args": ["mcp-proxy", "--name", "files", "--pins", "/home/me/.config/warden/mcp-pins.json",
+           "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "/home/me/notes"]}}}
+```
+
+| Crossing | Check | When it fails |
+|---|---|---|
+| `tools/call` (client → server) | tool_call, with the gateway session's taint, as `mcp__<name>__<tool>` | deny (and ask, unless `--ask allow`): an `isError` result; the server never sees the call |
+| `tools/list` (server → client) | each definition as content (`--check-tools rules\|full\|off`) | blocked: dropped from the list; flagged: taints the session |
+| `tools/call`, `resources/read`, `prompts/get` results | content | blocked: withheld; flagged: taints; masked where the policy masks content |
+| `sampling/createMessage` (server → client) | its messages as content | blocked: refused, never reaches the client |
+
+With `--pins FILE`, each tool's definition is pinned the first time it's seen. If it changes later, the tool is
+withheld (stderr says which) until you review it and delete its entry from the file. Without `--pins`, a changed
+definition is still checked; it just isn't compared with the old one. The gateway fails closed: if warden can't
+check something, the call is refused or the result withheld (`WARDEN_FAIL_OPEN=1` opts out). Diagnostics go to
+stderr, which most clients write to their MCP log.
+
+### Advisory: `warden mcp`
 
 `warden mcp` is a stdio MCP server with two tools:
 - `warden_check {text, boundary, context}`: pass `context.session` on content checks, so flagged content taints the

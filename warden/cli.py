@@ -9,6 +9,7 @@
   warden keys     new NAME | revoke NAME [--keys FILE]
   warden hook     claude-code                (a Claude Code hook: event JSON on stdin, decision on stdout)
   warden mcp                                 (MCP stdio server: warden_check)
+  warden mcp-proxy [--name N] [--pins FILE] -- CMD …   (guarding gateway in front of a stdio MCP server)
   warden policy   validate FILE | import --from bedrock FILE | test CASES [--policy FILE]
   warden testbed  [--host 127.0.0.1] [--port 8740] [--token-file PATH]
 
@@ -136,6 +137,13 @@ def cmd_serve(args):
 def cmd_hook(args):
     from .integrations.claude_code import main
     return main()
+
+
+def cmd_mcp_proxy(args):
+    from . import Guard
+    from .integrations.mcp_gateway import run
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    return run(Guard.from_policy(args.policy), command, args.name, args.session, args.ask, args.check_tools, args.pins)
 
 
 def cmd_mcp(args):
@@ -299,6 +307,18 @@ def main(argv=None):
 
     p = sub.add_parser("mcp", help="MCP server on stdio with warden_check and warden_tool_call tools")
     p.set_defaults(fn=cmd_mcp)
+    p = sub.add_parser("mcp-proxy", help="guard a stdio MCP server: warden mcp-proxy [options] -- COMMAND [ARGS…]")
+    p.add_argument("--name", help="the server's name in tool-call checks (mcp__NAME__tool); default: the command's")
+    p.add_argument("--session", help="taint session id (default: one per gateway process)")
+    p.add_argument("--ask", choices=["deny", "allow"], default="deny",
+                   help="a tool call warden would ask about: refuse it (default; nobody is there to ask) or let it run")
+    p.add_argument("--check-tools", choices=["rules", "full", "off"], default="rules",
+                   help="check tool definitions: rules only (default), with the model too, or not at all")
+    p.add_argument("--pins", metavar="FILE", help="pin tool definitions on first use; withhold a tool whose "
+                                                  "definition changes later")
+    p.add_argument("--policy", metavar="FILE", help="policy file (.yaml/.json); default: the configured guard.json")
+    p.add_argument("command", nargs=argparse.REMAINDER, help="-- then the server command")
+    p.set_defaults(fn=cmd_mcp_proxy)
 
     p = sub.add_parser("policy", help="validate, test, or import policies")
     psub = p.add_subparsers(dest="policy_cmd", required=True)

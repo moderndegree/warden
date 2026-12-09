@@ -288,7 +288,8 @@ project's plugin API and may lag behind it. Fixes are welcome; see [CONTRIBUTING
 |---|---|---|
 | Any service, any language | `warden serve`: `/v1/check`, `/v1/tool_call`, Bedrock ApplyGuardrail-compatible | 1 |
 | Any OpenAI- or Anthropic-compatible client (Nod, Open WebUI connections, SDKs) | `warden serve --proxy URL`: point the client's base URL at warden | 1 |
-| Any MCP client | `warden mcp`: a stdio server with `warden_check` and `warden_tool_call` (MCP 2026-07-28 and earlier revisions) | 1 |
+| Any MCP client, enforced | `warden mcp-proxy -- <server command>`: a gateway in front of any stdio MCP server; checks tool calls, tool definitions and results, no client or server changes | 1 |
+| Any MCP client, advisory | `warden mcp`: a stdio server with `warden_check` and `warden_tool_call` (MCP 2026-07-28 and earlier revisions) | 1 |
 | Python, in process | `Guard.from_policy()`: `check`, `tool_call`, `note_content` | 1 |
 | Claude Code | `warden hook claude-code` on UserPromptSubmit, PreToolUse and PostToolUse ([warden/integrations/claude_code.py](warden/integrations/claude_code.py)) | community |
 | Strands Agents | `Agent(hooks=[WardenHooks()])` from `warden.integrations.strands` | community |
@@ -319,7 +320,7 @@ in the policy):
 | `warden policy validate F` / `test CASES [--policy F]` / `import --from bedrock F\|--guardrail-id ID` | Policies | 0 ok · 1 invalid or a failed case |
 | `warden serve …` / `warden keys [--keys F] new\|revoke NAME` | HTTP service, API keys | |
 | `warden taint show\|clear SESSION [--principal KEYID]` | A session's taint: show it, or clear it after a person has reviewed it | show: 0 clean · 3 tainted |
-| `warden hook claude-code` / `warden mcp` | Agent integrations | |
+| `warden hook claude-code` / `warden mcp` / `warden mcp-proxy [--pins F] -- CMD…` | Agent integrations | `mcp-proxy`: the server's |
 | `warden models [--policy F] [--check]` | Which models the policy uses, where, and whether they answer | 0 ok · 3 a model in use is down |
 | `warden audit` | Find a text's past decisions by its keyed hash | 0 found · 1 none |
 | `warden health [--brief]` | config, rules self-test, decision model, events log | 0 ok · 3 degraded · 1 down |
@@ -500,7 +501,11 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
   path, command or long passage from flagged content. If an agent rewrites the payload (another domain, or an
   encoded URL), the call is only *asked* about, and only for the risky tool classes. With a decision model,
   `tool_calls.alignment` also asks about risky calls that don't serve the person's task, tainted or not.
-- **`warden mcp` is advisory.** The agent decides whether to call it. Enforce with hooks or the proxy where you can.
+- **`warden mcp` is advisory.** The agent decides whether to call it. Enforce with `warden mcp-proxy`, hooks or the
+  proxy where you can.
+- **`warden mcp-proxy` speaks stdio only**, and its session is the gateway process (or `--session`), not the
+  agent's conversation: taint from other tools the agent uses doesn't reach it unless they share the session id.
+  It can't ask a person, so a call it would ask about is refused (`--ask allow` lets it run).
 - **Hooks can't rewrite a prompt.** The Claude Code hook blocks a prompt that carries a secret. Personal data in a
   prompt goes ahead with a note. Use the proxy to mask it.
 - **The proxy derives a session from the opening messages** when the client doesn't send `X-Warden-Session` (the
@@ -509,7 +514,7 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
   replica starts a new session. Send `X-Warden-Session` where you can; replies echo the id in use.
 - **Images, audio and binary documents aren't checked.** Only text is: text inside a screenshot or a scanned PDF
   reaches the model unchecked. Agents that read screens or images need their own controls.
-- **Tool definitions are checked only through the proxy**, and only the ones in the request. Tools an API fetches
+- **Tool definitions are checked only through the proxy and `warden mcp-proxy`**, and only the ones they see. Tools an API fetches
   from an MCP server itself are checked where the reply shows them (Responses `mcp_list_tools`); Anthropic's MCP
   connector doesn't, so those aren't. Hooks never see definitions.
 - **Very long content is sampled** by the model (24 windows, about 12 KB). The rules still see every character.

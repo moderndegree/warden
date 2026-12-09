@@ -51,14 +51,13 @@ import hashlib
 import json
 import os
 import re
-import threading
 import time
-from collections import OrderedDict
 import urllib.error
 import uuid
 
 from .. import net
 from ..backends import endpoint_allowed
+from ..core.tooldefs import TOOL_CHECKS, ToolDefinitions, tool_definitions  # noqa: F401 - tool_definitions: responses.py
 
 FORWARD = ("authorization", "x-api-key", "anthropic-version", "anthropic-beta", "openai-organization")
 SESSION_HEADER = "x-warden-session"
@@ -76,55 +75,6 @@ class ProxyError(Exception):
 
 def _malformed(what):
     return ProxyError(502, f"upstream reply has an unexpected shape ({what}); not passed on unchecked")
-
-
-TOOL_CHECKS = ("rules", "full", "off")
-SCHEMA_KEYS = ("description", "title", "default", "enum", "examples", "const")
-SCHEMA_DEPTH = 10
-MAX_CACHED_TOOLS = 4096
-
-
-def _schema_strings(v, depth=0):
-    """The text a parameter schema carries: property names and the strings under SCHEMA_KEYS, at any depth. Past
-    SCHEMA_DEPTH the rest is taken whole, as JSON, so nothing is skipped."""
-    if depth > SCHEMA_DEPTH:
-        return [json.dumps(v, ensure_ascii=False, default=str)]
-    if isinstance(v, str):
-        return [v]
-    if isinstance(v, list):
-        return [t for x in v for t in _schema_strings(x, depth + 1)]
-    if not isinstance(v, dict):
-        return []
-    out = []
-    for k, x in v.items():
-        if k in SCHEMA_KEYS:
-            out += _schema_strings(x, depth + 1) if isinstance(x, (str, list, dict)) else []
-        elif isinstance(x, (dict, list)):
-            if k == "properties" and isinstance(x, dict):
-                out += [str(name) for name in x]
-            out += _schema_strings(x, depth + 1)
-    return out
-
-
-def tool_definitions(tools):
-    """(name, text) for each tool a request defines: Chat Completions ({type: function, function: {...}}, custom
-    tools), Responses (flat) and Messages ({name, description, input_schema}). The text is the name, the description
-    and the schema's strings."""
-    if tools is None:
-        return []
-    if not isinstance(tools, list):
-        raise ValueError("tools must be an array")
-    out = []
-    for t in tools:
-        if not isinstance(t, dict):
-            continue
-        d = next((t[k] for k in ("function", "custom") if isinstance(t.get(k), dict)), t)
-        name = str(d.get("name") or t.get("server_label") or t.get("type") or "")
-        parts = [name] + ([d["description"]] if isinstance(d.get("description"), str) else [])
-        for key in ("parameters", "input_schema", "format"):
-            parts += _schema_strings(d.get(key))
-        out.append((name[:100], "\n".join(p for p in parts if p.strip())))
-    return out
 
 
 RESULT_KEYS = ("text", "content", "source", "data", "stdout", "stderr", "title", "url")
@@ -218,7 +168,7 @@ class Proxy:
             raise ValueError(f"refusing proxy upstream: {why}")
         self.guard, self.flavor, self.timeout = guard, flavor, timeout
         self.on_ask, self.check_system, self.check_tools = on_ask, check_system, check_tools
-        self._tool_cache, self._tool_lock = OrderedDict(), threading.Lock()
+        self.tooldefs = ToolDefinitions(guard, check_tools)
         base = upstream.rstrip("/")
         self.url = base + ("/chat/completions" if flavor == "openai" else "/messages")
         self.models_url = base + "/models"           # model discovery passes through unchecked: no user text
@@ -293,20 +243,6 @@ class Proxy:
                 _set_text(holder, key, r["redacted"])
         return None, statuses
 
-    def _tool_result(self, text):
-        """The content check of one tool definition, cached by its hash (clients resend definitions every turn)."""
-        key = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
-        with self._tool_lock:
-            if key in self._tool_cache:
-                self._tool_cache.move_to_end(key)
-                return self._tool_cache[key]
-        r = self.guard.result(text, "content", use_model=self.check_tools == "full")
-        with self._tool_lock:
-            self._tool_cache[key] = r
-            while len(self._tool_cache) > MAX_CACHED_TOOLS:
-                self._tool_cache.popitem(last=False)
-        return r
-
     def _tools(self, defs, session, statuses):
         """Check the request's tool definitions; returns the first blocking result, or None. Flagged ones taint the
         session. One status sums them up; each flagged definition gets its own."""
@@ -314,7 +250,7 @@ class Proxy:
             return None
         worst = "allow"
         for name, text in defs:
-            r = self._tool_result(text)
+            r = self.tooldefs.result(text)
             if r["verdict"] == "allow":
                 continue
             worst = max(worst, r["verdict"], key=("allow", "redact", "review", "block").index)
