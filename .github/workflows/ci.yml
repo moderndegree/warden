@@ -28,6 +28,8 @@ jobs:
       - if: matrix.python == '3.13'                    # tests/test_sdks.py: the client SDKs people use
         run: pip install boto3 openai anthropic
       - run: python -m unittest discover -s tests -t .
-        env: {WARDEN_PERF_FACTOR: "2"}                  # shared runners: tests/test_perf.py budgets x2
+        env:
+          WARDEN_PERF_FACTOR: "2"                       # shared runners: tests/test_perf.py budgets x2
+          WARDEN_REQUIRE_SDKS: ${{ matrix.python == '3.13' && '1' || '' }}
       - run: python evals/fetch.py                     # public eval sets (git-ignored)
       - run: python evals/baseline.py check --golden rules_only

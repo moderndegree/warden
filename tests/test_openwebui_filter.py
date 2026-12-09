@@ -7,7 +7,10 @@ from pathlib import Path
 
 
 def _load():
-    if "pydantic" not in sys.modules:
+    """Load the filter with a stub pydantic if the real one isn't installed. The stub is removed afterwards: left
+    in sys.modules it breaks every later import of a library that needs pydantic (the openai and anthropic SDKs)."""
+    stub = importlib.util.find_spec("pydantic") is None and "pydantic" not in sys.modules
+    if stub:
         pydantic = types.ModuleType("pydantic")
 
         class BaseModel:
@@ -19,11 +22,15 @@ def _load():
         pydantic.BaseModel = BaseModel
         pydantic.Field = Field
         sys.modules["pydantic"] = pydantic
-    path = Path(__file__).resolve().parents[1] / "contrib" / "openwebui" / "warden_filter.py"
-    spec = importlib.util.spec_from_file_location("warden_openwebui_filter", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    try:
+        path = Path(__file__).resolve().parents[1] / "contrib" / "openwebui" / "warden_filter.py"
+        spec = importlib.util.spec_from_file_location("warden_openwebui_filter", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    finally:
+        if stub:
+            del sys.modules["pydantic"]
 
 
 F = _load()
