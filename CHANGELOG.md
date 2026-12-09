@@ -194,3 +194,5 @@ The first public release, published on PyPI as `warden-guardrails`.
 - **0.1.0rc1:** tagged, but nothing was published (the image job failed at setup). 0.1.0rc2 fixes the workflow.
 - **0.1.0rc3** (2026-12-09): the first published candidate (PyPI, ghcr.io); everything under Unreleased above the
   proxy fuzzing fixes.
+- **0.1.0rc4** (2026-12-09): everything under Unreleased: the proxy fuzzing fixes, the Responses API, SDK tests in
+  CI, and the fixes from three independent reviews.
