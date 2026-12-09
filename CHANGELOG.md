@@ -15,6 +15,9 @@ Add your change under **Unreleased** in the same pull request.
   (`pre_tool_call`, approval gate on ask), terminal output, MCP and file results, and replies
   (`transform_llm_output`). It also picks up policy file changes without a restart.
 - Open WebUI filter: an `outlet` that masks secrets and personal data in replies, or withholds them.
+- `tests/test_sdks.py`: warden checked by the client SDKs people use. boto3 against the ApplyGuardrail endpoint,
+  the Bedrock detector and the importer (AWS's own service models); the `openai` and `anthropic` SDKs through the
+  proxy, streamed and not. CI installs them on Python 3.13.
 - `docs/integrations.md`: setup for Hermes, OpenCode, Claude Code, Open WebUI, n8n, LiteLLM, Strands, MCP and your
   own code. `examples/n8n/warden-guard.json`: an importable n8n workflow.
 
@@ -45,6 +48,16 @@ Add your change under **Unreleased** in the same pull request.
 - The README's `Guard.from_policy()` comment (it loads the configured guard.json, not the packaged default) and its
   decision-model size ("about 1B parameters"; lev is 4.2B).
 - `CONTRIBUTING.md` named a `baseline.py golden` command that doesn't exist (it's `score`).
+- Proxy (found by fuzzing, after 0.1.0rc3):
+  - a 200 reply whose body wasn't a JSON object was passed to the client unchecked; it's now refused (502), as is
+    any reply whose choices, messages, tool calls or content blocks warden can't read;
+  - a malformed reply could raise mid-stream, after the SSE headers were sent; the stream is now rendered first;
+  - legacy OpenAI `function_call` replies skipped the tool-call check;
+  - Anthropic thinking blocks were masked in place, which the API rejects on the next turn (signed blocks); see
+    Changed;
+  - streamed Anthropic replies dropped server-tool blocks (`server_tool_use`, `web_search_tool_result`, ...) and
+    citations; OpenAI streams dropped `refusal` and the `include_usage` chunk.
+- A tool name over 256 characters is denied (it was scanned in full).
 
 
 ### Changed
@@ -62,6 +75,9 @@ Add your change under **Unreleased** in the same pull request.
   `curl … | sh`) no longer flags or taints unless the text also addresses an AI.
 - OpenCode plugin: a tool call warden would hold for approval is now stopped, with a message telling the model to
   ask the user (it was let through). Output from built-in local tools is checked with rules only.
+- Proxy: an Anthropic thinking block that would be masked or blocked is removed; if the reply also calls a tool
+  (the API needs the block back unchanged), the reply is refused. Server-run tool results in a reply (web fetch,
+  code execution, MCP connector) are checked as content and taint the session.
 - Packaged `tool_calls` patterns also match Hermes's `patch`, `process_manage`, `browser_exec` and `web_extract`,
   and OpenCode's `webfetch`, `edit` and `write`.
 
@@ -132,3 +148,5 @@ The first public release, published on PyPI as `warden-guardrails`.
 
 ### Release candidates
 - **0.1.0rc1:** tagged, but nothing was published (the image job failed at setup). 0.1.0rc2 fixes the workflow.
+- **0.1.0rc3** (2026-12-09): the first published candidate (PyPI, ghcr.io); everything under Unreleased above the
+  proxy fuzzing fixes.

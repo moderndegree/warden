@@ -232,7 +232,12 @@ of the safety models detects indirect injection, which is what warden's own rule
   Each conversation is a taint session: `X-Warden-Session`, or a hash of the model and the opening messages. A
   flagged tool result taints it, and later tool calls are judged with that taint. A tool call warden would *ask*
   about is refused, because nobody is there to ask (`--proxy-ask allow` lets it through, marked). System prompts
-  are checked only with `--proxy-check-system`. Streaming is buffered, so no unchecked text reaches the client.
+  are checked only with `--proxy-check-system`. Streaming is buffered, so no unchecked text reaches the client. A
+  reply warden can't parse where it checks is refused (502), never passed on unchecked. Tested with the official
+  `openai` and `anthropic` Python SDKs against a llama.cpp server: plain, streamed, tool calls and a full tool loop
+  with thinking blocks sent back. Anthropic thinking blocks are signed, so one that would be masked or blocked is
+  removed, and the whole reply is refused if it also calls a tool. Server-run tool results (web fetch, code
+  execution, MCP connector) are checked as content.
 - **Binding rules:**
   - A private or tailnet address needs auth: `--keys` (hashed keys from `warden keys --keys FILE new NAME`),
     `--token-file` or `--client-ca` (mTLS).
@@ -241,14 +246,14 @@ of the safety models detects indirect injection, which is what warden's own rule
 
 | Target | Files |
 |---|---|
-| Container | `Dockerfile`: non-root (uid 10001), read-only root filesystem friendly, secrets mounted at `/run/secrets` |
+| Container | `Dockerfile`: non-root (uid 10001), read-only root filesystem, secrets at `/run/secrets` (mode 0600, owned by uid 10001; rootless podman: `--userns=keep-id:uid=10001,gid=10001`). Docker runs its `HEALTHCHECK`; podman ignores it in OCI images (use `--health-cmd` or probes) |
 | Docker Compose | `deploy/compose.yaml` |
 | Kubernetes | `deploy/helm/warden` (keys and TLS from Secrets, optional mTLS and policy ConfigMap) |
 | Amazon ECS (Fargate) | `deploy/ecs/task-definition.json` (secrets from Secrets Manager) |
 | systemd | `contrib/warden-serve.service`, `contrib/warden-exporter.service` (sandboxed system units) |
 
 Release artifacts are built in CI with an SPDX SBOM, Sigstore provenance attestations, PyPI trusted publishing and
-a cosign-signed image (`.github/workflows/release.yml`).
+a cosign-signed image (`.github/workflows/release.yml`); how to verify them is in SECURITY.md.
 
 ## Integrations
 
@@ -481,6 +486,11 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) Â· [THREAT_MODEL.md](THREAT_MODEL.md) Â
 - **Very long content is sampled** by the model (24 windows, about 12 KB). The rules still see every character.
 - **Streaming through the proxy is buffered.** You get the whole checked reply at once.
 - **Session taint is per host.** With several replicas, pin a session to one instance or accept per-instance taint.
+- **Bedrock compatibility is checked with the AWS SDK, not a live account.** CI runs boto3 against warden's
+  ApplyGuardrail endpoint, the Bedrock detector and the importer, with AWS's own service models; a real Bedrock
+  guardrail behind the detector or `import --guardrail-id` hasn't been exercised by the project.
+- **Proxy API coverage:** OpenAI Chat Completions and Anthropic Messages. The OpenAI Responses API
+  (`/v1/responses`) isn't proxied; use `warden serve` checks or a hook with clients that only speak it.
 - **Content-filter categories are mapped** from each safety model's taxonomy. Per-category recall is lower than
   overall recall; test them on your data (`evals/content_eval.py`).
 

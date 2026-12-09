@@ -29,8 +29,12 @@ The latest minor release gets security fixes.
 ## Verifying a release
 
 ```bash
-gh attestation verify warden_guardrails-*.whl -R moderndegree/warden
-cosign verify ghcr.io/moderndegree/warden-guardrails@DIGEST \
-  --certificate-identity-regexp 'https://github.com/moderndegree/warden/' \
+pip download --no-deps warden-guardrails==VERSION && gh attestation verify warden_guardrails-*.whl -R moderndegree/warden
+cosign verify ghcr.io/moderndegree/warden-guardrails:VERSION \
+  --certificate-identity-regexp '^https://github.com/moderndegree/warden/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+The image is signed with cosign 3 (signatures stored as OCI referrers; older cosign reports "no signatures
+found"). The signature is on the multi-platform index, which the tag names; a single platform's manifest digest,
+as `podman image inspect` shows it, isn't signed itself.

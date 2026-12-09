@@ -30,7 +30,7 @@ import re
 from .taint import Taint
 
 RANK = {"allow": 0, "ask": 1, "deny": 2}
-MAX_TOOL_NAME = 256                                    # policy regexes run on the name: keep their input short
+MAX_TOOL_NAME = 256                                    # longer names aren't real tools: deny them
 
 
 def _worst(*ds):
@@ -43,6 +43,9 @@ def taint_store(guard):
 
 
 def check_tool_call(guard, tool_name, tool_input, session=None, taint=None):
+    if len(str(tool_name)) > MAX_TOOL_NAME:
+        return {"decision": "deny", "reason": f"tool name longer than {MAX_TOOL_NAME} characters", "verdict": "block",
+                "categories": [], "tainted": False}
     cfg = guard.policy.cfg.get("tool_calls") or {}
     taint = taint or taint_store(guard)
     args = tool_input if isinstance(tool_input, str) else json.dumps(tool_input, ensure_ascii=False, default=str)
@@ -65,7 +68,7 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None):
         escalate("deny" if state else cfg.get("secrets", "ask"),
                  "the arguments carry a secret" + (" in a session that read flagged content" if state else ""))
     # 3. tool policy, with the session's taint
-    name = str(tool_name)[:MAX_TOOL_NAME]
+    name = str(tool_name)
     rule = next((t for t in cfg.get("add_tools", []) + cfg.get("tools", []) if re.search(t["match"], name)), None)
     base = (rule or {}).get("decision", cfg.get("default", "allow"))
     escalate(base, f"policy: {name} is {base}")

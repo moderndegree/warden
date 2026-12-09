@@ -1,7 +1,7 @@
 # On a version tag: build the wheel and image, write SPDX SBOMs, attest provenance (Sigstore), publish to PyPI by
 # trusted publishing, sign the image with cosign (keyless). Verify with:
 #   gh attestation verify dist/*.whl -R moderndegree/warden
-#   cosign verify ghcr.io/moderndegree/warden-guardrails@DIGEST --certificate-identity-regexp 'https://github.com/moderndegree/warden/' \
+#   cosign verify ghcr.io/moderndegree/warden-guardrails:VERSION --certificate-identity-regexp '^https://github.com/moderndegree/warden/' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 name: release
 on:

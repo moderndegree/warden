@@ -21,6 +21,15 @@
 - Masked text (redact) replaces the original in the request sent upstream and in the reply sent back.
 - Streaming is **buffered**: warden asks the upstream for the whole reply, checks it, then streams it to the client
   as server-sent events. Nothing unchecked reaches the client; the cost is time-to-first-token.
+- **Reasoning:** OpenAI-style `reasoning_content`/`reasoning` is checked at the output boundary and masked or removed.
+  Anthropic `thinking` blocks are signed and the API rejects a changed one, so a thinking block that would be masked
+  or blocked is removed, and if the reply also calls a tool (the API needs the block back unchanged to continue) the
+  whole reply is refused.
+- **Server tools** (Anthropic web fetch/search, code execution, MCP connector): the API runs them itself, so warden
+  can't stop the call; their result blocks in the reply are checked as `content` and taint the session like a tool
+  result, and a reply whose results would be blocked is refused.
+- A reply whose shape warden can't read where it checks (choices, messages, tool calls, content blocks) is refused
+  with 502 rather than passed on unchecked.
 - Not checked: images, audio and binary documents (PDF); only their text parts are. Upstream error bodies are
   passed through.
 - Upstream credentials: the client's own Authorization / x-api-key headers are forwarded unless the proxy is
@@ -42,12 +51,30 @@ FORWARD = ("authorization", "x-api-key", "anthropic-version", "anthropic-beta", 
 SESSION_HEADER = "x-warden-session"
 MAX_SESSION = 200
 REFUSED_TOOL = "Blocked by guardrail: a tool call in the reply was {}."
+TOOL_USE = ("tool_use", "server_tool_use", "mcp_tool_use")
 
 
 class ProxyError(Exception):
     def __init__(self, code, message):
         super().__init__(message)
         self.code, self.message = code, message
+
+
+def _malformed(what):
+    return ProxyError(502, f"upstream reply has an unexpected shape ({what}); not passed on unchecked")
+
+
+def _strings(v, depth=0, keys=("text", "content", "source", "data", "stdout", "stderr", "title", "url")):
+    """The text a server-tool result carries: strings under the keys above, nested (bounded)."""
+    if depth > 6:
+        return []
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, list):
+        return [t for x in v[:200] for t in _strings(x, depth + 1, keys)]
+    if isinstance(v, dict):
+        return [t for k in keys if k in v for t in _strings(v[k], depth + 1, keys)]
+    return []
 
 
 def _json_or_text(v):
@@ -239,8 +266,10 @@ class Proxy:
             return 200, self._refusal(body, msg, statuses), stream
         up = {k: v for k, v in body.items() if k not in ("stream", "stream_options")}
         code, resp = self._call(up, headers)
-        if code != 200 or not isinstance(resp, dict):
+        if code != 200:
             return code, resp, False
+        if not isinstance(resp, dict):
+            raise _malformed("not an object")
         query = self._query(body)
         if self.flavor == "openai":
             self._openai_reply(resp, query, session, statuses)
@@ -250,10 +279,19 @@ class Proxy:
         return 200, resp, stream
 
     def _openai_reply(self, resp, query, session, statuses):
-        for ch in resp.get("choices") or []:
-            m = ch.get("message") if isinstance(ch, dict) else None
+        choices = resp.get("choices")
+        if not isinstance(choices, list) or not all(isinstance(c, dict) for c in choices):
+            raise _malformed("choices")
+        for ch in choices:
+            m = ch.get("message")
             if not isinstance(m, dict):
-                continue
+                raise _malformed("message")
+            calls = m.get("tool_calls") or []
+            if not isinstance(calls, list) or not all(isinstance(tc, dict) and isinstance(tc.get("function"), dict)
+                                                      for tc in calls):
+                raise _malformed("tool_calls")
+            if m.get("function_call") is not None and not isinstance(m["function_call"], dict):
+                raise _malformed("function_call")
             for key in ("reasoning_content", "reasoning"):          # reasoning text some servers return
                 if isinstance(m.get(key), str) and m[key].strip():
                     r = self._output(m[key], query, statuses, "reasoning")
@@ -261,40 +299,59 @@ class Proxy:
                         m.pop(key)
                     elif r.get("redactions"):
                         m[key] = r["redacted"]
-            if isinstance(m.get("content"), str) and m["content"].strip():
+            if m.get("content") is not None and not isinstance(m["content"], str):
+                raise _malformed("message content")
+            if (m.get("content") or "").strip():
                 r = self._output(m["content"], query, statuses)
                 if r["verdict"] == "block":
-                    m["content"] = r.get("blocked_message") or "Blocked by guardrail."
-                    m.pop("tool_calls", None)
-                    ch["finish_reason"] = "content_filter"
+                    self._refuse_choice(ch, r.get("blocked_message") or "Blocked by guardrail.")
                     continue
                 if r.get("redactions"):
                     m["content"] = r["redacted"]
-            for tc in m.get("tool_calls") or []:
-                f = (tc.get("function") or {}) if isinstance(tc, dict) else {}
+            fns = [tc["function"] for tc in calls] + ([m["function_call"]] if m.get("function_call") else [])
+            for f in fns:                                            # function_call: the legacy single call
                 refused, decision = self._tool_decision(f.get("name") or "", _json_or_text(f.get("arguments")),
                                                         session, statuses)
                 if refused:
-                    m["content"] = REFUSED_TOOL.format("denied" if decision == "deny" else "held for approval")
-                    m.pop("tool_calls", None)
-                    ch["finish_reason"] = "content_filter"
+                    self._refuse_choice(ch, REFUSED_TOOL.format("denied" if decision == "deny" else "held for approval"))
                     break
 
+    @staticmethod
+    def _refuse_choice(ch, message):
+        m = ch["message"]
+        for key in ("tool_calls", "function_call"):
+            m.pop(key, None)
+        m["content"] = message
+        ch["finish_reason"] = "content_filter"
+
     def _anthropic_reply(self, resp, query, session, statuses):
-        content = [b for b in resp.get("content") or [] if isinstance(b, dict)]
-        kept = []
+        content = resp.get("content")
+        if not isinstance(content, list) or not all(isinstance(b, dict) for b in content):
+            raise _malformed("content")
+        if any(b.get("type") == "text" and not isinstance(b.get("text"), str) for b in content):
+            raise _malformed("text block")
+        calls = [b for b in content if b.get("type") in TOOL_USE]
+        refusal, kept = None, []
         for b in content:
-            if b.get("type") == "thinking" and isinstance(b.get("thinking"), str) and b["thinking"].strip():
+            kind = b.get("type")
+            if kind == "thinking" and isinstance(b.get("thinking"), str) and b["thinking"].strip():
                 r = self._output(b["thinking"], query, statuses, "thinking")
-                if r["verdict"] == "block":
-                    continue                                     # drop the block; its signature goes with it
-                if r.get("redactions"):
-                    b["thinking"] = r["redacted"]
+                if r["verdict"] == "block" or r.get("redactions"):
+                    if calls:                                    # signed: the API needs it back unchanged
+                        refusal = r.get("blocked_message") or "Blocked by guardrail."
+                    continue                                     # removed with its signature
+            elif isinstance(kind, str) and kind.endswith("_tool_result"):   # run by the API itself
+                text = "\n".join(t for t in _strings(b.get("content")) if t.strip())
+                if text.strip():
+                    r = self.guard.result(text, "content")
+                    statuses.append({"boundary": "content", "status": r["verdict"], "part": kind[:60]})
+                    self.guard.note_content(r, text, session)
+                    if r["verdict"] == "block" or r["action"] in ("quarantine", "refuse"):
+                        refusal = r.get("blocked_message") or "Blocked by guardrail."
             kept.append(b)
         blocks = [b for b in kept if b.get("type") == "text" and isinstance(b.get("text"), str)]
         text = "\n".join(b["text"] for b in blocks)
-        refusal = None
-        if text.strip():
+        if refusal is None and text.strip():
             r = self._output(text, query, statuses)
             if r["verdict"] == "block":
                 refusal = r.get("blocked_message") or "Blocked by guardrail."
@@ -302,9 +359,10 @@ class Proxy:
                 blocks[0]["text"] = r["redacted"]
                 for b in blocks[1:]:
                     b["text"] = ""
+                    b.pop("citations", None)
         if refusal is None:
-            for b in kept:
-                if b.get("type") == "tool_use":
+            for b in calls:
+                if b.get("type") == "tool_use":                   # server and MCP tools already ran upstream
                     refused, decision = self._tool_decision(b.get("name") or "", b.get("input"), session, statuses)
                     if refused:
                         refusal = REFUSED_TOOL.format("denied" if decision == "deny" else "held for approval")
@@ -316,8 +374,9 @@ class Proxy:
             resp["content"] = kept
 
     # ---- server-sent events (buffered) ------------------------------------------------------------------------
-    def sse(self, resp):
-        """The checked reply as a sequence of SSE byte strings."""
+    def sse(self, resp, include_usage=False):
+        """The checked reply as a sequence of SSE byte strings. Blocks the stream format can't build piecewise
+        (server tool results, redacted thinking, ...) are sent whole in content_block_start."""
         def ev(obj, name=None):
             return ((f"event: {name}\n" if name else "") + f"data: {json.dumps(obj)}\n\n").encode()
 
@@ -327,8 +386,8 @@ class Proxy:
             for ch in resp.get("choices") or []:
                 m = ch.get("message") or {}
                 delta = {"role": "assistant", "content": m.get("content") or ""}
-                for key in ("reasoning_content", "reasoning"):
-                    if isinstance(m.get(key), str):
+                for key in ("reasoning_content", "reasoning", "refusal", "function_call"):
+                    if m.get(key) is not None:
                         delta[key] = m[key]
                 if m.get("tool_calls"):
                     delta["tool_calls"] = [{**tc, "index": i} for i, tc in enumerate(m["tool_calls"])]
@@ -336,6 +395,8 @@ class Proxy:
                 yield ev({**base, "choices": [{"index": ch.get("index", 0), "delta": {},
                                                "finish_reason": ch.get("finish_reason")}],
                           "warden": resp.get("warden")})
+            if include_usage and resp.get("usage"):
+                yield ev({**base, "choices": [], "usage": resp["usage"]})
             yield b"data: [DONE]\n\n"
             return
         start = {k: v for k, v in resp.items() if k not in ("content", "stop_reason", "stop_sequence", "warden")}
@@ -348,6 +409,9 @@ class Proxy:
                          "content_block_start")
                 yield ev({"type": "content_block_delta", "index": i, "delta": {"type": "text_delta", "text": b["text"]}},
                          "content_block_delta")
+                for c in b.get("citations") or []:
+                    yield ev({"type": "content_block_delta", "index": i,
+                              "delta": {"type": "citations_delta", "citation": c}}, "content_block_delta")
             elif kind == "thinking":
                 yield ev({"type": "content_block_start", "index": i,
                           "content_block": {"type": "thinking", "thinking": ""}}, "content_block_start")
@@ -356,17 +420,14 @@ class Proxy:
                 if b.get("signature"):
                     yield ev({"type": "content_block_delta", "index": i,
                               "delta": {"type": "signature_delta", "signature": b["signature"]}}, "content_block_delta")
-            elif kind == "redacted_thinking":
-                yield ev({"type": "content_block_start", "index": i, "content_block": b}, "content_block_start")
-            elif kind == "tool_use":
-                yield ev({"type": "content_block_start", "index": i,
-                          "content_block": {"type": "tool_use", "id": b.get("id"), "name": b.get("name"), "input": {}}},
+            elif kind in TOOL_USE:
+                yield ev({"type": "content_block_start", "index": i, "content_block": {**b, "input": {}}},
                          "content_block_start")
                 yield ev({"type": "content_block_delta", "index": i,
                           "delta": {"type": "input_json_delta", "partial_json": json.dumps(b.get("input", {}))}},
                          "content_block_delta")
-            else:
-                continue
+            else:                                        # redacted_thinking, server tool results, ...
+                yield ev({"type": "content_block_start", "index": i, "content_block": b}, "content_block_start")
             yield ev({"type": "content_block_stop", "index": i}, "content_block_stop")
         yield ev({"type": "message_delta", "delta": {"stop_reason": resp.get("stop_reason"),
                                                      "stop_sequence": resp.get("stop_sequence")},

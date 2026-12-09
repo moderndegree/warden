@@ -433,12 +433,14 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 return self._send(e.code, {"error": {"message": e.message}})
             if not stream or code != 200:
                 return self._send(code, resp)
+            opts = body.get("stream_options")
+            chunks = list(proxy.sse(resp, isinstance(opts, dict) and bool(opts.get("include_usage"))))
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
             self.end_headers()
-            for chunk in proxy.sse(resp):
+            for chunk in chunks:                       # rendered first: a failure is a 500, not half a stream
                 self.wfile.write(chunk)
             self.wfile.flush()
             self.close_connection = True
