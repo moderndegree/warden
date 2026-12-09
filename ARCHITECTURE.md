@@ -61,4 +61,4 @@ request.
 
 All under `~/.local/state/warden/` (`$WARDEN_STATE_DIR`), files 0600, directories 0700: `events.jsonl` (rotated),
 `audit.key`, `taint/` (per-session keyed shingle hashes, 24 h), `taint.key`. Policies live where you put them;
-the configured fallback is `~/.config/warden/guard.json` (`$WARDEN_CONFIG_DIR`).
+the configured fallback is `~/.config/warden/guard.json`, or `$WARDEN_CONFIG_DIR/guard.json` when that is set (no fall-through between them).

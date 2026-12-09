@@ -245,3 +245,17 @@ class GuardAPITest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConfigDirTest(unittest.TestCase):
+    def test_set_but_empty_config_dir_never_reads_home(self):
+        import os
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as empty:
+            (Path(home) / ".config" / "warden").mkdir(parents=True)
+            (Path(home) / ".config" / "warden" / "guard.json").write_text("{}")
+            with mock.patch.dict(os.environ, {"WARDEN_CONFIG_DIR": empty, "HOME": home}):
+                self.assertEqual(config.config_dir(), config.DEFAULTS)
+            with mock.patch.dict(os.environ, {"HOME": home}):
+                os.environ.pop("WARDEN_CONFIG_DIR", None)
+                self.assertEqual(config.config_dir(), Path(home) / ".config" / "warden")

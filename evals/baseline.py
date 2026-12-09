@@ -1,7 +1,7 @@
 """Security baseline and no-regression check for the guard, on the TEST split (never tuned on).
 
 Model-agnostic: the decision model is whatever guard.json configures (`decision_model`, resolved through
-$WARDEN_CONFIG_DIR, ~/.config/warden, then the packaged defaults), or `--decision-model JSON` to override its keys.
+$WARDEN_CONFIG_DIR if set, else ~/.config/warden, then the packaged defaults), or `--decision-model JSON` to override its keys.
 Any backend works: systemone, openai_compat (Ollama, vLLM, llama.cpp, LM Studio, OpenRouter…), rules_only, or a
 custom `module:Class`.
 

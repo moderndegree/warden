@@ -1,6 +1,8 @@
 """Config loading. Files are re-read on every call so edits apply without a restart.
 
-Lookup order: $WARDEN_CONFIG_DIR, then ~/.config/warden, then the packaged defaults (warden/defaults/).
+Lookup order: $WARDEN_CONFIG_DIR if it is set (it is then the only place looked at), else ~/.config/warden; then the
+packaged defaults (warden/defaults/). A set but empty $WARDEN_CONFIG_DIR never falls through to ~/.config/warden, so
+tests, CI and evals that point it elsewhere can't pick up a machine's own policy by accident.
 """
 import json
 import os
@@ -10,10 +12,8 @@ DEFAULTS = Path(__file__).resolve().parent / "defaults"
 
 
 def config_dir():
-    for d in (os.environ.get("WARDEN_CONFIG_DIR"), "~/.config/warden"):
-        if d and (Path(d).expanduser() / "guard.json").is_file():
-            return Path(d).expanduser()
-    return DEFAULTS
+    d = Path(os.environ.get("WARDEN_CONFIG_DIR") or "~/.config/warden").expanduser()
+    return d if (d / "guard.json").is_file() else DEFAULTS
 
 
 def path(name):
