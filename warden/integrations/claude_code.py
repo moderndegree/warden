@@ -11,8 +11,10 @@ settings.json (user, project, or managed):
 
 What each event does (Claude Code's documented controls; see docs/references.md):
 - UserPromptSubmit → `prompt` boundary. block: {"decision": "block", "reason": …} (the prompt is not sent).
-  review / redact: the prompt goes ahead with additionalContext telling Claude what warden saw (a hook can't
-  rewrite the prompt).
+  A prompt carrying a **secret** is blocked too: a hook can't rewrite the prompt, so it can't mask the key, and the
+  person is asked to remove it and resend. Personal data (emails, phone numbers) can't be masked here either; it
+  goes ahead with a note. review / redact: the prompt goes ahead with additionalContext telling Claude what warden
+  saw. To mask instead of block, put `warden serve --proxy` between Claude Code and the API.
 - PostToolUse → `content` boundary on the tool's output. The tool has already run and Claude Code can't withhold
   its output from a command hook, so a flagged or quarantined result gets {"decision": "block", "reason": …} plus
   additionalContext: Claude is told to treat the output as data and not act on instructions in it.
@@ -53,6 +55,10 @@ def decide(event, guard=None):
         r = guard.result(event.get("prompt") or "", "prompt")
         if r["verdict"] == "block":
             return {"decision": "block", "reason": r.get("blocked_message") or f"warden blocked this prompt ({_why(r)})"}
+        if r.get("secrets"):
+            return {"decision": "block", "reason": "warden: this prompt contains a secret (an API key, token or "
+                                                   "password), which would be sent to the model unmasked. Remove it "
+                                                   "and send the prompt again."}
         if r["verdict"] in ("review", "redact"):
             return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                            "additionalContext": NOTE.format(what="prompt", why=_why(r))}}

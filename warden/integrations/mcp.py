@@ -1,4 +1,4 @@
-"""`warden mcp`: an MCP server on stdio with one tool, `warden_check`.
+"""`warden mcp`: an MCP server on stdio with two tools, `warden_check` and `warden_tool_call`.
 
 Dual-era (docs/references.md, MCP): answers `server/discover` and per-request `_meta` (2026-07-28) and the
 legacy `initialize` handshake (2025-11-25 and earlier revisions it lists), so current and older clients both work.
@@ -6,7 +6,14 @@ legacy `initialize` handshake (2025-11-25 and earlier revisions it lists), so cu
     {"mcpServers": {"warden": {"command": "warden", "args": ["mcp"]}}}
 
 Tool `warden_check` {text, boundary?, context?} → the verdict (status, action, categories, findings without
-evidence, transformed_text). An agent can check a web page, a file or a draft reply before acting on it.
+evidence, transformed_text). An agent can check a web page, a file or a draft reply before acting on it. With
+`context.session`, flagged content taints that session.
+Tool `warden_tool_call` {tool, input, session?} → allow / ask / deny for a tool call the agent is about to make,
+judged with the session's taint (core/toolcall.py).
+
+These are advisory: an agent decides whether to call them. Where the client has hooks, enforce with those (or the
+proxy) as well. There is deliberately no tool to clear taint: a page could tell the agent to call it. A person
+clears it with `warden taint clear`.
 stdout carries only protocol messages; diagnostics go to stderr.
 """
 import json
@@ -29,9 +36,23 @@ TOOL = {
     "inputSchema": {"type": "object", "required": ["text"], "properties": {
         "text": {"type": "string"},
         "boundary": {"type": "string", "enum": ["prompt", "input", "content", "outbound", "output"], "default": "content"},
-        "context": {"type": "object", "description": "optional: query, sources (output boundary), tag_suffix"}}},
+        "context": {"type": "object", "description": "optional: query, sources (output boundary), tag_suffix, "
+                                                     "session (content boundary: flagged text taints it)"}}},
     "annotations": {"readOnlyHint": True, "openWorldHint": False},
 }
+TOOL_CALL = {
+    "name": "warden_tool_call",
+    "title": "Ask warden whether a tool call should run",
+    "description": ("Before running a tool, ask whether it should run: returns decision allow | ask | deny and the "
+                    "reason. ask: get the user's approval first. deny: don't run it. Pass the session id you used "
+                    "with warden_check, so content flagged earlier in the session counts."),
+    "inputSchema": {"type": "object", "required": ["tool"], "properties": {
+        "tool": {"type": "string", "description": "the tool's name"},
+        "input": {"type": "object", "description": "the tool's arguments"},
+        "session": {"type": "string"}}},
+    "annotations": {"readOnlyHint": True, "openWorldHint": False},
+}
+TOOLS = {t["name"]: t for t in (TOOL, TOOL_CALL)}
 
 
 class Server:
@@ -73,11 +94,12 @@ class Server:
         if method == "ping":
             return ok({**tag})
         if method == "tools/list":
-            return ok({**tag, "tools": [TOOL]})
+            return ok({**tag, "tools": list(TOOLS.values())})
         if method == "tools/call":
-            if params.get("name") != TOOL["name"]:
-                return err(-32602, f"unknown tool {params.get('name')!r}")
-            return ok({**tag, **self.call(params.get("arguments") or {})})
+            name, args = params.get("name"), params.get("arguments") or {}
+            if name not in TOOLS or not isinstance(args, dict):
+                return err(-32602, f"unknown tool {name!r}" if name not in TOOLS else "arguments must be an object")
+            return ok({**tag, **(self.call(args) if name == TOOL["name"] else self.tool_call(args))})
         return err(-32601, f"method not found: {method}")
 
     def call(self, args):
@@ -88,17 +110,38 @@ class Server:
         text = args.get("text")
         b = args.get("boundary", "content")
         b = BOUNDARY_ALIASES.get(b, b)
-        if not isinstance(text, str) or b not in BOUNDARIES:
-            return {"content": [{"type": "text", "text": "text (string) and a valid boundary are required"}],
-                    "isError": True}
+        context = args.get("context")
+        if not isinstance(text, str) or b not in BOUNDARIES or not isinstance(context, (dict, type(None))):
+            return _error("text (string), a valid boundary and an object context are required")
+        session = (context or {}).get("session")
+        context = {k: v for k, v in (context or {}).items() if k != "session"} or None
         try:
-            d = check_result(self.guard.result(text, b, args.get("context")))
+            res = self.guard.result(text, b, context)
         except InputError as e:                    # never other errors: they may hold text
-            return {"content": [{"type": "text", "text": str(e)}], "isError": True}
+            return _error(str(e))
+        if b == "content" and session:
+            self.guard.note_content(res, text, str(session)[:200])
+        d = check_result(res)
         keep = {k: d[k] for k in ("status", "action", "categories", "transformed_text", "blocked_message",
                                   "degraded", "findings")}
         keep["findings"] = [{k: f.get(k) for k in ("id", "category", "severity", "title")} for f in d["findings"]]
-        return {"content": [{"type": "text", "text": json.dumps(keep)}], "structuredContent": keep, "isError": False}
+        return _ok(keep)
+
+    def tool_call(self, args):
+        tool, tool_input, session = args.get("tool"), args.get("input"), args.get("session")
+        if not isinstance(tool, str) or not isinstance(tool_input, (dict, type(None))) \
+                or not isinstance(session, (str, type(None))):
+            return _error("tool (string), input (object) and session (string) are expected")
+        d = self.guard.tool_call(tool, tool_input or {}, session[:200] if session else None)
+        return _ok({k: d[k] for k in ("decision", "reason", "tainted", "categories")})
+
+
+def _ok(obj):
+    return {"content": [{"type": "text", "text": json.dumps(obj)}], "structuredContent": obj, "isError": False}
+
+
+def _error(message):
+    return {"content": [{"type": "text", "text": message}], "isError": True}
 
 
 def main(stdin=None, stdout=None):
