@@ -130,6 +130,17 @@ de-obfuscated views.
 - Long content is swept in windows, so an attack can't hide by diluting itself in a long document.
 - Hidden-markup segments are judged on their own.
 - Prompts over 1,200 characters need a 0.85 model score (instead of 0.6) before the model alone triggers review.
+- **Task alignment** (optional, `tool_calls.alignment`): a risky tool call that would otherwise be allowed is checked
+  against what the person asked for ("does this call serve the task?"). An off-task call is *asked* about. It
+  catches injections the content check missed and payloads the agent rewrote. The proxy takes the task from the
+  person's messages; the API, `/v1/tool_call` and `warden mcp` take a `task`. It costs one model call per risky
+  call, and its threshold isn't calibrated yet: try it in shadow first (`--proxy-ask allow` marks the call
+  instead of refusing it).
+
+  ```yaml
+  tool_calls:
+    alignment: {when: risky, threshold: 0.5, action: ask, on_model_down: ask}   # when: off (default) | risky | always
+  ```
 
 **warden itself:**
 - **No ReDoS:** every pattern is bounded, and pathological inputs scan in linear time. There's a regression test,
@@ -487,7 +498,8 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) Â· [THREAT_MODEL.md](THREAT_MODEL.md) Â
   formatting.
 - **Taint catches lifted payloads, not paraphrased ones.** A tool call is denied when it repeats a host, address,
   path, command or long passage from flagged content. If an agent rewrites the payload (another domain, or an
-  encoded URL), the call is only *asked* about, and only for the risky tool classes.
+  encoded URL), the call is only *asked* about, and only for the risky tool classes. With a decision model,
+  `tool_calls.alignment` also asks about risky calls that don't serve the person's task, tainted or not.
 - **`warden mcp` is advisory.** The agent decides whether to call it. Enforce with hooks or the proxy where you can.
 - **Hooks can't rewrite a prompt.** The Claude Code hook blocks a prompt that carries a secret. Personal data in a
   prompt goes ahead with a note. Use the proxy to mask it.

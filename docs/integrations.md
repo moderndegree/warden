@@ -182,6 +182,10 @@ application puts retrieved text in the system prompt.
 
 The request's tool definitions are checked as content too, because an MCP server or plugin can hide instructions
 in a description or a parameter schema. A flagged definition taints the session; a blocked one refuses the request.
+With `tool_calls.alignment` on (and a decision model), the proxy passes the person's first and latest messages as the
+task, so a risky call that doesn't serve it is refused (or marked, with `--proxy-ask allow`). Tool results never
+count as the task.
+
 `--proxy-check-tools rules` (the default) uses rules only, since clients resend every definition each turn; `full`
 asks the model too; `off` skips them. Each definition's verdict is cached by its hash.
 
@@ -198,8 +202,8 @@ agent = Agent(hooks=[WardenHooks()])
 `warden mcp` is a stdio MCP server with two tools:
 - `warden_check {text, boundary, context}`: pass `context.session` on content checks, so flagged content taints the
   session;
-- `warden_tool_call {tool, input, session}`: allow / ask / deny for a call the agent is about to make, with that
-  session's taint.
+- `warden_tool_call {tool, input, session, task}`: allow / ask / deny for a call the agent is about to make, with
+  that session's taint. `task` (what the user asked for) feeds the optional alignment check.
 
 The model decides when to call them, so treat them as an aid, not enforcement; use a hook or the proxy for
 enforcement. There is no tool to clear taint, on purpose: a page could tell the agent to call it.
@@ -218,7 +222,8 @@ page = fetch(url)
 res = guard.result(page, "content")
 guard.note_content(res, page, session_id)            # a flagged page taints the session
 
-d = guard.tool_call("bash", {"command": cmd}, session=session_id)    # allow / ask / deny
+d = guard.tool_call("bash", {"command": cmd}, session=session_id,     # allow / ask / deny
+                    task=user_request)                               # optional: for tool_calls.alignment
 
 reply = guard.check(model_reply, "output").transformed_text or model_reply
 ```

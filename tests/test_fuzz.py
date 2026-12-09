@@ -106,7 +106,8 @@ class AgentPaths(unittest.TestCase):
             p = Proxy(self.g, "http://127.0.0.1:9/v1", flavor, check_system=bool(i % 3))
             p.guard.note_content = lambda *a: None            # keep taint out of the user's state dir
             from warden.core.toolcall import check_tool_call
-            p.guard.tool_call = lambda name, args, session: check_tool_call(self.g, name, args, session, self.taint)
+            p.guard.tool_call = lambda name, args, session, task=None: check_tool_call(self.g, name, args, session,
+                                                                                         self.taint, task=task)
             reply = self.shape(r)
             p._call = lambda body, headers, url=None, reply=reply: (200, json.loads(json.dumps(reply)))
             api = "responses" if flavor == "openai" and i % 4 == 0 else None
@@ -125,6 +126,8 @@ class AgentPaths(unittest.TestCase):
                 p._call = lambda body, headers, url=None, reply=reply: (200, json.loads(json.dumps(reply)))
             else:
                 body = {"model": "m", "messages": items}
+            if i % 5 == 0:                                       # tool definitions, any shape
+                body["tools"] = r.choice([self.shape(r), [self.shape(r) for _ in range(r.randint(0, 3))]])
             try:
                 code, out, stream, _sid = p.handle(body, {}, None, api)
                 json.dumps(out)

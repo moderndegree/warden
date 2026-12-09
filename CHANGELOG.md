@@ -13,6 +13,10 @@ Add your change under **Unreleased** in the same pull request.
   parameter schema) is checked as `content`; a flagged one taints the session, a blocked one refuses the request
   before it reaches the upstream. `--proxy-check-tools rules|full|off` (default `rules`); verdicts are cached by
   hash. Responses `mcp_list_tools` items are checked like other server-run results.
+- Tool calls: an optional task-alignment check (`tool_calls.alignment`, off by default; needs a decision model).
+  A risky call that would otherwise be allowed is put to the model with the person's task; an off-task call gets
+  `ask`. The proxy uses the person's first and latest messages as the task; `Guard.tool_call(..., task=)`,
+  `/v1/tool_call` and `warden_tool_call` take one.
 - Rule `inject.tool_poisoning`: a tool description that asks for a file to be read and passed through a parameter.
   MCP client configs (`.cursor/mcp.json`, Windsurf's `mcp_config.json`, `claude_desktop_config.json`) count as
   credential files, for `exfil.sensitive_path` and for taint.

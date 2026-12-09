@@ -1777,6 +1777,47 @@
             }
           },
           "description": "entries checked before `tools`; use it to add your agent's tool names without replacing the packaged list"
+        },
+        "alignment": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Ask the decision model whether a tool call serves the person's task (needs a decision model, and a task from the caller). Runs only when the call would otherwise be allowed.",
+          "properties": {
+            "when": {
+              "enum": [
+                "off",
+                "risky",
+                "always"
+              ],
+              "description": "risky: tools the policy tightens once a session is tainted (shell, write, network, send, unknown names). Default off."
+            },
+            "threshold": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "below this p(on task), the call gets `action`. Default 0.5."
+            },
+            "action": {
+              "enum": [
+                "ask",
+                "deny"
+              ],
+              "description": "default ask"
+            },
+            "on_model_down": {
+              "enum": [
+                "allow",
+                "ask",
+                "deny"
+              ],
+              "description": "when the model can't answer. Default ask."
+            },
+            "max_task_chars": {
+              "type": "integer",
+              "minimum": 200,
+              "description": "the task is cut to this length. Default 2000."
+            }
+          }
         }
       }
     },

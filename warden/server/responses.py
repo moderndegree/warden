@@ -134,7 +134,11 @@ class Responses:
         return None
 
     # ---- reply ------------------------------------------------------------------------------------------------
-    def reply(self, resp, query, session, statuses, malformed):
+    def task(self, body):
+        return self.p.task([_text_of(i.get("content")) for i in _items(body)
+                            if _kind(i) == "message" and i.get("role") == "user"])
+
+    def reply(self, resp, query, session, statuses, malformed, task=None):
         out = resp.get("output")
         if not isinstance(out, list) or not all(isinstance(i, dict) for i in out):
             raise malformed("output")
@@ -178,7 +182,7 @@ class Responses:
             kept.append(item)
         if refusal is None:
             for name, args in calls:
-                refusal = self.p._tool_refusal(name, args, session, statuses)
+                refusal = self.p._tool_refusal(name, args, session, statuses, task)
                 if refusal:
                     break
         resp.pop("output_text", None)                # a convenience copy of the text, maybe unmasked: clients rebuild it

@@ -61,10 +61,11 @@ class Guard:
     async def aresult(self, text, boundary="prompt", context=None):
         return await asyncio.to_thread(self.result, text, boundary, context)
 
-    def tool_call(self, tool_name, tool_input, session=None):
-        """Should this tool call run? {"decision": allow|ask|deny, "reason", ...} (core/toolcall.py)."""
+    def tool_call(self, tool_name, tool_input, session=None, task=None):
+        """Should this tool call run? {"decision": allow|ask|deny, "reason", ...} (core/toolcall.py). task: what the
+        person asked the agent to do, for the optional alignment check (`tool_calls.alignment`)."""
         from .core.toolcall import check_tool_call
-        return check_tool_call(self, tool_name, tool_input, session)
+        return check_tool_call(self, tool_name, tool_input, session, task=task)
 
     def note_content(self, result, text, session):
         """After a `content` check: a flagged result taints `session` (core/taint.py)."""

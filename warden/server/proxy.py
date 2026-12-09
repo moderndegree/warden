@@ -349,14 +349,29 @@ class Proxy:
             return o.get("blocked_message") or "Blocked by guardrail."
         return None
 
-    def _tool_refusal(self, name, args, session, statuses):
-        """Check one tool call in a reply: the refusal message if it may not run, else None."""
-        d = self.guard.tool_call(name, args if args is not None else {}, session)
+    def _tool_refusal(self, name, args, session, statuses, task=None):
+        """Check one tool call in a reply: the refusal message if it may not run, else None. task: the person's
+        messages, for the optional alignment check."""
+        d = self.guard.tool_call(name, args if args is not None else {}, session, task=task)
         statuses.append({"boundary": "tool_call", "status": d["decision"], "tool": str(name)[:100],
-                         **({"reason": d["reason"]} if d["decision"] != "allow" else {})})
+                         **({"reason": d["reason"]} if d["decision"] != "allow" else {}),
+                         **({"alignment": d["alignment"]} if d.get("alignment") is not None else {})})
         if d["decision"] == "deny" or (d["decision"] == "ask" and self.on_ask == "deny"):
             return REFUSED_TOOL.format("denied" if d["decision"] == "deny" else "held for approval")
         return None
+
+    @staticmethod
+    def task(user_texts):
+        """What the person asked for: their first message and, if different, their latest (tool results and
+        documents excluded). The middle of a long conversation is left out; the alignment check cuts it anyway."""
+        texts = [t for t in user_texts if t.strip()]
+        if not texts:
+            return None
+        return texts[0] if len(texts) == 1 or texts[-1] == texts[0] else f"{texts[0]}\n…\n{texts[-1]}"
+
+    def _task(self, body):
+        return self.task([_text_of(m.get("content")) for m in body.get("messages") or []
+                          if isinstance(m, dict) and m.get("role") == "user"])
 
     def _query(self, body):
         for m in reversed(body.get("messages") or []):
@@ -434,16 +449,16 @@ class Proxy:
         if not isinstance(resp, dict):
             raise _malformed("not an object")
         if rs:
-            rs.reply(resp, rs.query(body), session, statuses, _malformed)
+            rs.reply(resp, rs.query(body), session, statuses, _malformed, rs.task(body))
             rs.remember(resp, sid)
         elif self.flavor == "openai":
-            self._openai_reply(resp, self._query(body), session, statuses)
+            self._openai_reply(resp, self._query(body), session, statuses, self._task(body))
         else:
-            self._anthropic_reply(resp, self._query(body), session, statuses)
+            self._anthropic_reply(resp, self._query(body), session, statuses, self._task(body))
         resp["warden"] = statuses
         return 200, resp, stream, sid
 
-    def _openai_reply(self, resp, query, session, statuses):
+    def _openai_reply(self, resp, query, session, statuses, task=None):
         choices = resp.get("choices")
         if not isinstance(choices, list) or not all(isinstance(c, dict) for c in choices):
             raise _malformed("choices")
@@ -484,7 +499,7 @@ class Proxy:
             if m.get("function_call"):
                 fns.append((m["function_call"].get("name"), _json_or_text(m["function_call"].get("arguments"))))
             for name, args in fns:
-                refusal = self._tool_refusal(name or "", args, session, statuses)
+                refusal = self._tool_refusal(name or "", args, session, statuses, task)
                 if refusal:
                     self._refuse_choice(ch, refusal)
                     break
@@ -497,7 +512,7 @@ class Proxy:
         m["content"] = message
         ch["finish_reason"] = "content_filter"
 
-    def _anthropic_reply(self, resp, query, session, statuses):
+    def _anthropic_reply(self, resp, query, session, statuses, task=None):
         content = resp.get("content")
         if not isinstance(content, list) or not all(isinstance(b, dict) for b in content):
             raise _malformed("content")
@@ -531,7 +546,7 @@ class Proxy:
         if refusal is None:
             for b in calls:
                 if b.get("type") == "tool_use":                   # server and MCP tools already ran upstream
-                    refusal = self._tool_refusal(b.get("name") or "", b.get("input"), session, statuses)
+                    refusal = self._tool_refusal(b.get("name") or "", b.get("input"), session, statuses, task)
                     if refusal:
                         break
         if refusal is not None:

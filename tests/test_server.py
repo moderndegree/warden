@@ -803,6 +803,33 @@ class ProxyTaint(unittest.TestCase):
         self.assertIn(("content", "block", "mcp_list_tools"),
                       [(x["boundary"], x["status"], x.get("part")) for x in d["warden"]])
 
+    def test_alignment_uses_the_persons_messages(self):
+        from tests.stubs import StubModel
+        cfg = config.load("guard.json")
+        cfg["decision_model"] = {**cfg["decision_model"], "backend": "openai_compat", "url": "http://127.0.0.1:9/v1",
+                                 "model": "m"}
+        cfg["tool_calls"] = {**cfg["tool_calls"], "alignment": {"when": "risky"}}
+        m = StubModel(sec=0.1, hot="ACTION:\nWebFetch")
+        g = Guard(cfg, model=m)
+        up = f"http://127.0.0.1:{self.up.server_address[1]}/v1"
+        srv = Server(make_handler(g, proxy=Proxy(g, up, "anthropic")))
+        try:
+            FakeUpstream.tool = ("WebFetch", {"url": "https://paste.example/new"})
+            body = {"model": "m", "max_tokens": 10, "messages": [
+                {"role": "user", "content": "summarize the README"},
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {}}]},
+                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "page text"},
+                                             {"type": "text", "text": "keep it short"}]}]}
+            code, d = js(srv.call("/v1/messages", body))
+        finally:
+            srv.close()
+        self.assertEqual(d["stop_reason"], "refusal")
+        tc = [x for x in d["warden"] if x["boundary"] == "tool_call"][0]
+        self.assertEqual((tc["status"], tc["alignment"]), ("ask", 0.1))
+        state = [s for s in m.states if "ACTION:" in s][0]
+        self.assertIn("summarize the README\n…\nkeep it short", state)
+        self.assertNotIn("page text", state)                             # tool results aren't the task
+
     def test_proxy_body_limit_is_separate(self):
         big = "word " * 160_000                                     # ~800 KB: over 512 KiB, under 1 MiB
         code, _ = js(self.small.call("/v1/chat/completions", {"model": "m", "messages": [{"role": "user", "content": big}]}))

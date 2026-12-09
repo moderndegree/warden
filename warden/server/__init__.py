@@ -9,7 +9,7 @@ Routes
     GET  /readyz                                     policy ref and whether the configured model answers (auth)
     POST /v1/check      {text, boundary, context}    the full verdict (findings without evidence)
     POST /v1/guard      {text, boundary}             the trimmed decision (the Open WebUI filter's shape)
-    POST /v1/tool_call  {tool, input, session}       allow / ask / deny for an agent's tool call (core/toolcall.py)
+    POST /v1/tool_call  {tool, input, session, task?} allow / ask / deny for an agent's tool call (core/toolcall.py)
     POST /v1/taint/clear {session}                   forget a session's taint (after a person reviewed it)
     POST /guardrail/{id}/version/{version}/apply     ApplyGuardrail-compatible (server/bedrock.py)
     POST /v1/chat/completions, /v1/responses,
@@ -391,8 +391,10 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 if path == "/v1/tool_call":
                     if not isinstance(body.get("tool"), str):
                         return self._send(400, {"error": "tool is required"})
+                    if not isinstance(body.get("task"), (str, type(None))):
+                        return self._send(400, {"error": "task must be a string"})
                     return self._send(200, guard.tool_call(body["tool"], body.get("input") or {},
-                                                           self._session(body.get("session"))))
+                                                           self._session(body.get("session")), task=body.get("task")))
                 if path == "/v1/taint/clear":
                     session = self._session(body.get("session"))
                     if not session:

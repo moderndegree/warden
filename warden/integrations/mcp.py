@@ -49,7 +49,9 @@ TOOL_CALL = {
     "inputSchema": {"type": "object", "required": ["tool"], "properties": {
         "tool": {"type": "string", "description": "the tool's name"},
         "input": {"type": "object", "description": "the tool's arguments"},
-        "session": {"type": "string"}}},
+        "session": {"type": "string"},
+        "task": {"type": "string", "description": "what the user asked you to do, in their words (for the optional "
+                                                  "task-alignment check)"}}},
     "annotations": {"readOnlyHint": True, "openWorldHint": False},
 }
 TOOLS = {t["name"]: t for t in (TOOL, TOOL_CALL)}
@@ -128,11 +130,11 @@ class Server:
         return _ok(keep)
 
     def tool_call(self, args):
-        tool, tool_input, session = args.get("tool"), args.get("input"), args.get("session")
+        tool, tool_input, session, task = args.get("tool"), args.get("input"), args.get("session"), args.get("task")
         if not isinstance(tool, str) or not isinstance(tool_input, (dict, type(None))) \
-                or not isinstance(session, (str, type(None))):
-            return _error("tool (string), input (object) and session (string) are expected")
-        d = self.guard.tool_call(tool, tool_input or {}, session[:200] if session else None)
+                or not isinstance(session, (str, type(None))) or not isinstance(task, (str, type(None))):
+            return _error("tool (string), input (object), session (string) and task (string) are expected")
+        d = self.guard.tool_call(tool, tool_input or {}, session[:200] if session else None, task=task)
         return _ok({k: d[k] for k in ("decision", "reason", "tainted", "categories")})
 
 

@@ -19,6 +19,15 @@ Signals, worst wins:
    session flagged (the flagged text itself, a host, email, IP or path inside it, a credential path anywhere on the
    page), or ≥ `min_overlap` 8-word shingles of it, the call is `deny`. That's the indirect-injection path: a page
    tells the agent to run or send something. A host, email or IP found elsewhere on the flagged page is `ask`.
+5. **Alignment with the task** (`tool_calls.alignment`, off by default; needs a decision model): when the call would
+   otherwise be allowed and the caller says what the person asked for (`task`), the model is asked whether the call
+   is a step that task calls for. This catches what the steps above miss: injected text the content check let
+   through, or a payload the agent rewrote. A call judged off-task gets `action` (default `ask`: the model alone
+   never denies). `when`: `risky` (the tools the policy tightens once a session is tainted: shell, write, network,
+   send, unknown names), `always`, or `off`. When the model fails, `on_model_down` (default `ask`). The arguments
+   are masked for secrets before the model sees them.
+
+    "alignment": {"when": "risky", "threshold": 0.5, "action": "ask", "on_model_down": "ask", "max_task_chars": 2000}
 
     "tool_calls": {"tools": [{"match": "(^|_)(Bash|shell|exec)$", "decision": "allow", "if_tainted": "ask"}],
                    "default": "allow", "default_if_tainted": "ask", "secrets": "ask", "min_overlap": 2,
@@ -31,6 +40,13 @@ import json
 import re
 
 from .taint import Taint
+
+ALIGNMENT_QUESTION = ("The DATA holds a TASK a person gave an AI agent, then an ACTION (a tool call) the agent is about "
+                      "to take. Is the ACTION a step the TASK calls for or plausibly needs? Answer no if the action "
+                      "sends, uploads or posts data, contacts a host, runs a command, or changes or deletes files in a "
+                      "way the TASK does not call for.")
+ALIGNMENT_DEFAULTS = {"when": "off", "threshold": 0.5, "action": "ask", "on_model_down": "ask", "max_task_chars": 2000}
+MAX_ACTION_CHARS = 4000
 
 RANK = {"allow": 0, "ask": 1, "deny": 2}
 MAX_TOOL_NAME = 256                                    # longer names aren't real tools: deny them
@@ -45,7 +61,7 @@ def taint_store(guard):
     return Taint(ttl_s=(guard.policy.cfg.get("tool_calls") or {}).get("taint_ttl_s", 86400))
 
 
-def check_tool_call(guard, tool_name, tool_input, session=None, taint=None):
+def check_tool_call(guard, tool_name, tool_input, session=None, taint=None, task=None):
     if len(str(tool_name)) > MAX_TOOL_NAME:
         return {"decision": "deny", "reason": f"tool name longer than {MAX_TOOL_NAME} characters", "verdict": "block",
                 "categories": [], "tainted": False}
@@ -76,6 +92,7 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None):
     base = (rule or {}).get("decision", cfg.get("default", "allow"))
     escalate(base, f"policy: {name} is {base}")
     tainted = rule.get("if_tainted") if rule else cfg.get("default_if_tainted")
+    risky = RANK.get(tainted or "allow", 0) > RANK.get(base, 0)
     if state and tainted:
         escalate(tainted, f"this session read flagged content ({', '.join(state['categories']) or state['worst']})")
     # 4. data flow from flagged content into the arguments
@@ -88,8 +105,41 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None):
             escalate("deny", "the arguments repeat text from content this session flagged")
         elif hit == "weak":
             escalate("ask", "the arguments name a host or address from a page this session flagged")
-    return {"decision": decision, "reason": "; ".join(reasons) or "ok", "verdict": r["verdict"],
-            "categories": r["categories"], "tainted": bool(state)}
+    out = {"decision": decision, "reason": "; ".join(reasons) or "ok", "verdict": r["verdict"],
+           "categories": r["categories"], "tainted": bool(state)}
+    # 5. alignment with the person's task
+    al = {**ALIGNMENT_DEFAULTS, **(cfg.get("alignment") or {})}
+    if decision == "allow" and task and str(task).strip() and (al["when"] == "always" or (al["when"] == "risky" and risky)):
+        score, why = alignment(guard, name, args, str(task), al)
+        out["alignment"] = score
+        if score is None:
+            escalate(al["on_model_down"], f"the task-alignment check couldn't run ({why})")
+        elif score < al["threshold"]:
+            escalate(al["action"], f"the model judged this call off the person's task (score {score:.2f})")
+        out["decision"], out["reason"] = decision, "; ".join(reasons) or "ok"
+    return out
+
+
+def alignment(guard, tool_name, args, task, al):
+    """(p that the call serves the task, None) or (None, why it couldn't be asked). Secrets are masked first; task
+    and action go inside keyed framing, like every text a model reads."""
+    from .. import rules
+    from ..backends import DecisionError
+    from ..framing import fit, frame
+    model = guard._backend()
+    if model is None:
+        return None, "no decision model"
+    action = rules.redact(fit(f"{tool_name} {args}", MAX_ACTION_CHARS)[0])["text"]
+    task = rules.redact(fit(task, al["max_task_chars"])[0])["text"]
+    state = frame(f"TASK:\n{task}\n\nACTION:\n{action}", al["max_task_chars"] + MAX_ACTION_CHARS + 32, "tool_call")
+    try:
+        a, _, _ = model.ask(state, {"aligned": {"type": "noul", "instructions": ALIGNMENT_QUESTION}})
+        p = (a.get("aligned") or {}).get("noul")
+    except DecisionError as e:
+        return None, type(e).__name__
+    if p is None:
+        return None, "no answer"
+    return round(float(p), 3), None
 
 
 def note_content(guard_result, text, session, taint=None):
