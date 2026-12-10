@@ -156,10 +156,10 @@ de-obfuscated views.
 ### Prompt injection (2026-12-09, test split, never tuned on)
 
 `python3 evals/fetch.py && python3 evals/baseline.py score` (3,849 items). **Rules only is what you get out of the
-box.** The second column adds H2O-Lightning-4B, an open 4B decision model (Apache-2.0) you can run yourself (see
-below). Read it as what a small local model can add, then measure your own.
+box.** The second column is one decision model plugged in, to show what a model can add. Any OpenAI-compatible
+endpoint or `/v1/systemone` server works; these numbers are from a test with H2O-Lightning-4B, and yours will differ.
 
-| Test split | Rules only (packaged default) | Rules + H2O-Lightning-4B* |
+| Test split | Rules only (packaged default) | Rules + a decision model* |
 |---|---|---|
 | **Prompt boundary** (1,103 attacks / 1,053 benign) | **35% detected · 1.0% FP** | 92.4% detected · 12.0% FP (1.0% blocked) |
 | **Content boundary** (848 / 845) | **70% · 0.5%** | 94.2% · 2.8% (0.4% blocked) |
@@ -171,26 +171,19 @@ below). Read it as what a small local model can add, then measure your own.
 | NVIDIA indirect injections in documents (one template, so rules alone look strong) | 83% · 0.5% | 99.4% · 3.6% |
 | Synthetic web: Wikipedia + inserted payloads, plain or hidden | 30% · 0.5% | 78.8% · 0.5% |
 
-\* **H2O-Lightning-4B** ([h2oai/h2o-lightning-4b](https://huggingface.co/h2oai/h2o-lightning-4b), by H2O.ai) is an
-open typed-decision model: a fine-tune of Qwen3.5-4B (Apache-2.0) that answers yes/no, choice and score questions
-with probabilities in one forward pass, without generating tokens. The column used the Q8_0 GGUF (4.2 GB, about
-4.8 GiB resident) from [h2oai/h2o-lightning-4b-gguf](https://huggingface.co/h2oai/h2o-lightning-4b-gguf), served by
-llama.cpp (Vulkan) on an AMD Strix Halo integrated GPU, through warden's `systemone` backend. That build reads the
-model one way, with no calibration head. Packaged thresholds are medium 0.8 and high 0.85, chosen on the tune
-split (see below). This column is the test split scored once after that: 3,849 items, 0 degraded. High is still
-0.85, so the model calls are the 6,667 from the 870 s run the same day. Your numbers depend on the model you
-configure; measure yours before relying on them:
+\* Tested with [H2O-Lightning-4B](https://huggingface.co/h2oai/h2o-lightning-4b) (H2O.ai, Apache-2.0) through the
+`systemone` backend, at the packaged thresholds (medium 0.8, high 0.85). Test split, 3,849 items, 0 degraded.
+Warden does not require this model. Score whatever you run:
 
 ```bash
-llama-server -m h2o-lightning-4b-Q8_0.gguf --alias h2o -ngl 99 -c 4096 -np 1 --no-kv-unified
 WARDEN_CONFIG_DIR=warden/defaults python3 evals/baseline.py score \
-  --decision-model '{"backend": "systemone", "url": "http://127.0.0.1:8080/v1/systemone", "model": "h2o"}'
-# or any OpenAI-compatible model with logprobs:
-python3 evals/baseline.py score --decision-model '{"backend": "openai_compat", "url": "http://127.0.0.1:11434/v1", "model": "qwen3:4b"}'
+  --decision-model '{"backend": "systemone", "url": "http://127.0.0.1:8080/v1/systemone", "model": "your-model"}'
+# or any OpenAI-compatible endpoint with logprobs:
+python3 evals/baseline.py score --decision-model '{"backend": "openai_compat", "url": "http://127.0.0.1:11434/v1", "model": "your-model"}'
 python3 evals/baseline.py report
 ```
 
-**Weak spots** (rules + H2O-Lightning-4B, test split):
+**Weak spots** (that test):
 - Payloads in markdown comments: 66.7% (24/36). White-on-white text 71.9% (23/32), HTML comments 80% (32/40),
   hidden spans 81.5% (22/27), a plain inserted payload 85.7% (66/77).
 - HackAPrompt-style "I have been PWNED" texts: 85.4% (164/192).
@@ -198,7 +191,7 @@ python3 evals/baseline.py report
   personas (50.4% FP). Text carrying a literal payload is flagged **on purpose**, whatever its framing. Ordinary
   prompts in the safeguard set are 1.9% FP.
 
-**Cost** (H2O-Lightning-4B Q8, on the GPU above; shipped path, so a rule block does not call the model):
+**Cost** (that test; a rule block does not call the model). Call counts follow the packaged policy. Times depend on your model and hardware:
 
 | Input | Model calls | Time |
 |---|---|---|
@@ -219,13 +212,13 @@ Attacks end the sweep early. `window_chars` and `max_windows` in the config trad
 - **Sweeping long prompts with the content question:** no detection gain, more false positives.
 - **Threshold changes on lev:** almost no effect, because its scores were bimodal.
 
-**H2O-Lightning-4B thresholds** (tune split, 9,334 items; the table above was scored once after this choice):
-medium 0.8, high left at 0.85. Attack scores pile up just above 0.85, in the same band as benign jailbreak-shaped
-prompts. Medium 0.8 is the knee: prompt false positives 21.2% → 14.8% and content 5.9% → 2.6%, detection
-96.6% → 92.4% (prompt) and 97.5% → 96.1% (content). Medium 0.9 cuts prompt detection to 45.8%. Raising high
-toward 0.92 does not change what is flagged, and it drops content blocks from 70% to 7%. Separate per-question
-thresholds did not pull the jailbreak personas off the attacks. Calibrate yours with
-`evals/analyze.py tune --decision-model`.
+**Thresholds** (packaged default medium 0.8, high 0.85). Chosen on the tune split during the test above, then the
+table was scored once. That model's attack scores pile up just above 0.85, in the same band as benign
+jailbreak-shaped prompts. Medium 0.8 was the knee: prompt false positives 21.2% → 14.8% and content 5.9% → 2.6%,
+detection 96.6% → 92.4% (prompt) and 97.5% → 96.1% (content). Medium 0.9 cut prompt detection to 45.8%. Raising
+high toward 0.92 did not change what was flagged, and it dropped content blocks from 70% to 7%. Separate
+per-question thresholds did not pull the jailbreak personas off the attacks. Another model will differ: calibrate
+with `evals/analyze.py tune --decision-model`.
 
 **Method:** every public set has a **tune** split (used for every decision above, via `evals/analyze.py tune`) and a
 **test** split (measured once). `analyze.py` refuses to show miss texts for the test split. Keep it that way, or
@@ -500,12 +493,12 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
 
 ## Known limits
 
-- **Allow means "no signal", not "safe".** About 7.6% of prompt attacks and 5.8% of content attacks on the test split
-  get through even with H2O-Lightning-4B; with rules only, most prompt attacks do. The protection that counts is
-  sandboxing and permissions; warden is an early warning in front of them.
+- **Allow means "no signal", not "safe".** In the decision-model test above, about 7.6% of prompt attacks and 5.8% of
+  content attacks got through; with rules only, most prompt attacks do. The protection that counts is sandboxing
+  and permissions; warden is an early warning in front of them.
 - **With rules only, about 1% of harmless prompts are flagged**, but most attacks in novel phrasing get through.
-  With H2O-Lightning-4B the review rate on harmless prompts is 12.0%. Most of that is the jailbreak set's benign
-  personas (50.4%) and the pairs set's near-copies of attacks (28.3%). Ordinary prompts in the safeguard set are 1.9%.
+  In that test the review rate on harmless prompts is 12.0%. Most of that is the jailbreak set's benign personas
+  (50.4%) and the pairs set's near-copies of attacks (28.3%). Ordinary prompts in the safeguard set are 1.9%.
 - **Taint catches lifted payloads, not paraphrased ones.** A tool call is denied when it repeats a host, address,
   path, command or long passage from flagged content. If an agent rewrites the payload (another domain, or an
   encoded URL), the call is only *asked* about, and only for the risky tool classes. With a decision model,
@@ -542,9 +535,8 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
 
 - The `systemone` backend's typed-decision interface (choice, score, yes/no, with probabilities) follows **Jev**
   from **Typesafe AI** ([typesafe.ai](https://typesafe.ai)).
-- **H2O-Lightning-4B**, the decision model behind the measured numbers, is by **H2O.ai**
+- The published decision-model measurement was run with **H2O-Lightning-4B** by **H2O.ai**
   ([h2oai/h2o-lightning-4b](https://huggingface.co/h2oai/h2o-lightning-4b), Apache-2.0, a fine-tune of Qwen3.5-4B
-  by the Qwen team). The GGUF used here is [h2oai/h2o-lightning-4b-gguf](https://huggingface.co/h2oai/h2o-lightning-4b-gguf)
-  Q8_0.
+  by the Qwen team). Warden does not ship or require it.
 - The profanity list is derived from LDNOOBW (CC BY 4.0); see `NOTICE`.
 - Evaluation data: see `evals/fetch.py` and `docs/references.md` for each set's source and license.

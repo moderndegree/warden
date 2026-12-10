@@ -61,10 +61,10 @@ Add your change under **Unreleased** in the same pull request.
 - README: integration tiers; lev described; rules-only numbers first.
 
 ### Changed
-- Decision thresholds, tuned on the tune split for H2O-Lightning-4B: medium 0.8, high 0.85 (high unchanged).
-  `evals/analyze.py tune --grid` now includes medium 0.85 and 0.9, where that model's detection falls off.
-- README: the measured decision-model column is H2O-Lightning-4B Q8_0 at those thresholds (test split, 2026-12-09).
-  Prompt detection 92.4% at 12.0% false positives; content 94.2% at 2.8%.
+- Decision thresholds: medium 0.8, high 0.85, a starting point to calibrate for your model.
+  `evals/analyze.py tune --grid` now includes medium 0.85 and 0.9.
+- README: the example decision-model column is one test with H2O-Lightning-4B (test split, 2026-12-09).
+  Prompt detection 92.4% at 12.0% false positives; content 94.2% at 2.8%. Any decision model can be scored the same way.
 
 ### Fixed
 - README: lev is an open model ([interfaze-ai/lev](https://huggingface.co/interfaze-ai/lev), Apache-2.0, a LoRA
