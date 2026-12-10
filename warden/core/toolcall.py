@@ -119,6 +119,8 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None, task
         elif score < al["threshold"]:
             escalate(al["action"], f"the model judged this call off the person's task (score {score:.2f})")
         out["decision"], out["reason"] = decision, "; ".join(reasons) or "ok"
+    if state and out["decision"] == "allow":
+        taint.note_own(session, args)
     return out
 
 

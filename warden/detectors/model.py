@@ -127,7 +127,7 @@ class ModelQuestions(Detector):
         return scores
 
     def _locate(self, view, text, window, b, pq, flagged):
-        """Narrow self.hit to the records that flag on their own (see records). Records are found in the raw text
+        """Narrow self.hit to the record that flags most on its own (see records). Records are found in the raw text
         (the view's whitespace is collapsed), around where the window falls in it, run on past its end by up to
         DIRECTIVE chars so an attack cut by the window boundary is seen whole; each is asked normalized and redacted,
         as hidden markup is. On a flag, self.hit is in `text` (self.of = len(text)). Unchanged when none flags."""
@@ -146,6 +146,7 @@ class ModelQuestions(Detector):
             ans, ms = self.ask(frame(rules.redact(rules.normalize(text[a:z]))["text"], window, b["frame"]), pq())
             yield {"type": "answer", "key": "security", "q": qid, "label": label, "answer": ans["q"], "ms": ms}
             if flagged(ans["q"]["noul"]):
-                found.append((a, z))
-        if found:
-            self.hit, self.exact, self.of = (found[0][0], found[-1][1]), True, len(text)
+                found.append((ans["q"]["noul"], -i, a, z))
+        if found:                                     # the one that flags most: spanning two takes in what's between
+            _, _, a, z = max(found)
+            self.hit, self.exact, self.of = (a, z), True, len(text)

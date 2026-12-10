@@ -186,13 +186,27 @@ class Taint:
             runs = set()                                # what the findings point at (see _directives), not the page
             for d in [*_directives(evidence, text), *spans]:
                 runs |= shingles(d, self.key)
-            data["flagged_hashes"] = sorted(set(data.get("flagged_hashes", [])) | runs)[:MAX_HASHES]
+            own = set(data.get("own", []))             # the agent's own words, read back (see note_own)
+            data["flagged_hashes"] = sorted(set(data.get("flagged_hashes", [])) | (runs - own))[:MAX_HASHES]
             strong, weak = evidence_indicators(evidence, text)
             for sp in spans:
                 strong |= indicators(sp)
             weak -= strong
             for key, new in (("indicators", strong), ("context", weak)):
                 data[key] = sorted(set(data.get(key, [])) | {_h(self.key, i) for i in new})[:MAX_INDICATORS]
+            write_private(self._path(session), json.dumps(data))
+
+    def note_own(self, session, text):
+        """Note what the agent sent in an allowed call, in a session that already read flagged content. When it reads
+        that back (its own email in the sent folder) and the page flags, those passages aren't the attacker's: they
+        don't feed the flagged passage. Addresses still do: one the agent was talked into using stays suspect."""
+        if not session:
+            return
+        with self._locked(session):
+            data = self._read(session)
+            if not data:
+                return
+            data["own"] = sorted(set(data.get("own", [])) | shingles(text, self.key))[:MAX_HASHES]
             write_private(self._path(session), json.dumps(data))
 
     def overlap(self, session, text, scope="page"):
