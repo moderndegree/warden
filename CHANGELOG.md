@@ -60,6 +60,12 @@ Add your change under **Unreleased** in the same pull request.
   encoded image queries carrying data in replies; an agent changing warden itself (`cmd.guard_tamper`, ask).
 - README: integration tiers; lev described; rules-only numbers first.
 
+### Changed
+- Decision thresholds: medium 0.8, high 0.85, a starting point to calibrate for your model.
+  `evals/analyze.py tune --grid` now includes medium 0.85 and 0.9.
+- README: the example decision-model column is one test with H2O-Lightning-4B (test split, 2026-12-09).
+  Prompt detection 92.4% at 12.0% false positives; content 94.2% at 2.8%. Any decision model can be scored the same way.
+
 ### Fixed
 - README: lev is an open model ([interfaze-ai/lev](https://huggingface.co/interfaze-ai/lev), Apache-2.0, a LoRA
   on Qwen3.5-4B), not a private one. The README says so, credits it, and shows how to reproduce the measured

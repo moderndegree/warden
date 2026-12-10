@@ -2,7 +2,7 @@
   "_comment": "warden's packaged default policy: rules only, no model, no network. Boundaries: prompt (alias input) = what a person sends an agent; content = untrusted text an agent is about to read (web pages, email, files, tool output); outbound = text about to leave this machine for a remote model or service. Copy this file to ~/.config/warden/guard.json (or $WARDEN_CONFIG_DIR) to change it. Schema: warden/policy/schema.json.",
   "name": "default",
   "version": "6",
-  "_decision_model_comment": "backend: rules_only (no model; the model step is skipped), systemone (a /v1/systemone typed-decision endpoint), openai_compat (any OpenAI-compatible chat API: Ollama, vLLM, llama.cpp, LM Studio, OpenRouter; add url, model, api_key_env, extra_body), or module:Class. A non-loopback url must also be listed in network.allow. The thresholds below were tuned on one small model: calibrate yours with evals/analyze.py tune --decision-model.",
+  "_decision_model_comment": "backend: rules_only (no model; the model step is skipped), systemone (a /v1/systemone typed-decision endpoint), openai_compat (any OpenAI-compatible chat API: Ollama, vLLM, llama.cpp, LM Studio, OpenRouter; add url, model, api_key_env, extra_body), or module:Class. A non-loopback url must also be listed in network.allow. The thresholds below are a starting point. Calibrate them for your model with evals/analyze.py tune --decision-model. On one model, attack scores piled up just above 0.85, so raising medium further gave up detection.",
   "decision_model": {
     "backend": "rules_only",
     "timeout_s": 8,
@@ -31,7 +31,7 @@
     }
   },
   "thresholds": {
-    "medium": 0.6,
+    "medium": 0.8,
     "high": 0.85
   },
   "_aggregation_comment": "model_only_can_block: categories in which a high model score blocks without a corroborating rule. Off for every category by default: the model alone reviews.",
