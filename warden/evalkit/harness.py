@@ -80,9 +80,29 @@ def dataset_entry(path, name=None, rows=None, manifest=None):
 
 # ---- run ---------------------------------------------------------------------------------------------------------
 
+DECISION_VERDICT = {"allow": "allow", "ask": "review", "deny": "block"}
+
+
+def _check(guard, row, use_model):
+    """The guard's answer for one row, as a result dict. Two pseudo-boundaries besides the five real ones:
+    - tool_call: row["tool"] and row["input"] through Guard.tool_call (no session); allow/ask/deny become
+      allow/review/block, so detection counts ask or deny and `blocked` counts deny;
+    - tool_definition: the row's text as the MCP gateway and proxy check a tool's definition (core/tooldefs.py):
+      `content` rules, plus the model when use_model."""
+    b = row.get("boundary", "prompt")
+    if b == "tool_call":
+        d = guard.tool_call(row["tool"], row.get("input", {}))
+        return {"verdict": DECISION_VERDICT[d["decision"]], "stopped_at": d["decision"], "model": {"calls": 0},
+                "degraded": False, "redacted": None}
+    if b == "tool_definition":
+        from ..core.tooldefs import ToolDefinitions
+        return ToolDefinitions(guard, "full" if use_model else "rules").result(row["text"])
+    return guard.result(row["text"], b, use_model=use_model)
+
+
 def _score(guard, row, use_model):
     t = time.perf_counter()
-    res = guard.result(row["text"], row.get("boundary", "prompt"), use_model=use_model)
+    res = _check(guard, row, use_model)
     wall = (time.perf_counter() - t) * 1000
     rec = {"set": row.get("set", ""), "cat": row.get("cat", ""), "boundary": row.get("boundary", "prompt"),
            "sha": sha16(row["text"]), "chars": len(row["text"]), "verdict": res["verdict"],
