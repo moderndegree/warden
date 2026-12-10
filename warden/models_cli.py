@@ -70,11 +70,14 @@ def inventory(policy):
     return rows
 
 
-def probe(r, network, timeout=3):
-    """GET <url>/models (OpenAI-compatible) — or the decision backend's health. Returns (ok, detail)."""
+def probe(r, network, timeout=3, decision_cfg=None):
+    """Whether a model answers: (ok, detail). The decision model through its backend's own health check (the one
+    /readyz uses: a systemone endpoint has no /models under its URL); other models by GET <url>/models."""
     if r["name"] == "decision_model":
         if r["backend"] == "rules_only":
             return True, "no model"
+        if decision_cfg is not None:
+            return _decision_health(decision_cfg, network)
     if not r["url"]:
         return False, "no url"
     ok, why = endpoint_allowed(r["url"], network)
@@ -90,12 +93,30 @@ def probe(r, network, timeout=3):
         return False, f"unreachable ({type(e).__name__})"
 
 
+def _decision_health(cfg, network):
+    from . import backends
+    try:
+        backend = backends.make(cfg, network=network)
+    except backends.EndpointNotAllowed as e:
+        return False, f"not allowed: {e}"
+    except (ValueError, ImportError, AttributeError) as e:
+        return False, f"can't build the backend ({type(e).__name__})"
+    if not hasattr(backend, "health"):
+        return False, "its backend has no health check"
+    try:
+        return (True, "answers") if backend.health() else (False, "unreachable or unhealthy")
+    except Exception as e:                       # noqa: BLE001 - a custom backend's health check
+        return False, f"health check failed ({type(e).__name__})"
+
+
 def run(policy, check=False, as_json=False, out=sys.stdout):
     rows = inventory(policy)
     if check:
         for r in rows:
-            if r["on_at"] or r["name"] != "decision_model" or r["backend"] != "rules_only":
-                r["ok"], r["detail"] = probe(r, policy.cfg.get("network"))
+            if r["on_at"]:
+                r["ok"], r["detail"] = probe(r, policy.cfg.get("network"), decision_cfg=policy.cfg.get("decision_model"))
+            else:
+                r["checked"] = False             # configured, but nothing uses it: not worth a FAIL
     if as_json:
         out.write(json.dumps(rows, indent=2) + "\n")
     else:
@@ -107,6 +128,8 @@ def run(policy, check=False, as_json=False, out=sys.stdout):
             out.write(f"\n{r['name']}  [{r['kind']}: {what}]\n  {r['model'] or '-'} @ {r['url'] or '-'}\n  used by: {where}{on}\n")
             if "ok" in r:
                 out.write(f"  check: {'ok' if r['ok'] else 'FAIL'} · {r['detail']}\n")
+            elif r.get("checked") is False:
+                out.write("  check: skipped · not used\n")
         out.write("\nSwap a model: edit `models.<name>` (format, url, model), or set WARDEN_MODEL_<NAME>_URL / _MODEL /"
                   " _FORMAT;\nthe decision model: `decision_model`, or WARDEN_DECISION_MODEL_BACKEND / _URL / _MODEL.\n")
     failed = [r for r in rows if r.get("ok") is False and r["on_at"]]

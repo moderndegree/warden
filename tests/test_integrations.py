@@ -908,6 +908,44 @@ class NamedModels(unittest.TestCase):
         self.assertEqual(run(p, check=True, out=io.StringIO()), 3)          # in use and down
 
 
+    def test_decision_model_check_uses_its_health(self):
+        import http.server
+        import threading
+        from warden.core.policy import Policy
+        from warden.models_cli import run
+
+        class H(http.server.BaseHTTPRequestHandler):            # llama-server: /health, nothing under /v1/systemone
+            def do_GET(self):
+                ok = self.path == "/health"
+                body = json.dumps({"status": "ok"} if ok else {"error": "not found"}).encode()
+                self.send_response(200 if ok else 404)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        d = config.load("guard.json")
+        d["boundaries"]["prompt"]["model"] = True
+        d["boundaries"]["prompt"]["questions"] = ["manipulation"]
+        try:
+            d["decision_model"] = {**d["decision_model"], "backend": "systemone",
+                                   "url": f"http://127.0.0.1:{srv.server_port}/v1/systemone"}
+            out = io.StringIO()
+            self.assertEqual(run(Policy.from_dict(d), check=True, out=out), 0)
+            text = out.getvalue()
+            self.assertIn("check: ok · answers", text)
+            self.assertIn("check: skipped · not used", text)               # the suggested safety model
+            self.assertNotIn("FAIL", text)
+        finally:
+            srv.shutdown()
+        d["decision_model"]["url"] = "http://127.0.0.1:9/v1/systemone"
+        out = io.StringIO()
+        self.assertEqual(run(Policy.from_dict(d), check=True, out=out), 3)  # in use and down
+        self.assertIn("check: FAIL", out.getvalue())
+
+
 class Files(unittest.TestCase):
     def test_append_tightens_mode_and_refuses_links(self):
         from warden.files import append_private

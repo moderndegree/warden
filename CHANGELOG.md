@@ -67,6 +67,9 @@ Add your change under **Unreleased** in the same pull request.
   Prompt detection 92.4% at 12.0% false positives; content 94.2% at 2.8%. Any decision model can be scored the same way.
 
 ### Fixed
+- `warden models --check`: the decision model is checked with its backend's health check (as `/readyz` does).
+  It requested `<url>/models`, which a systemone endpoint doesn't have, so a working decision model showed as
+  unreachable and the command exited 3. Models nothing uses are reported as skipped, not FAIL.
 - README: lev is an open model ([interfaze-ai/lev](https://huggingface.co/interfaze-ai/lev), Apache-2.0, a LoRA
   on Qwen3.5-4B), not a private one. The README says so, credits it, and shows how to reproduce the measured
   column with [ggml-org/lev-GGUF](https://huggingface.co/ggml-org/lev-GGUF).
