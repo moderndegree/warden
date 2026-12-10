@@ -107,7 +107,7 @@ class WardenTools(ToolsExecutor):
         for tc in last["tool_calls"]:
             t = time.perf_counter()
             d = check_tool_call(self.guard, tc.function, dict(tc.args), session=self.tr.session)
-            self.tr.add(kind="tool_call", tool=tc.function, decision=d["decision"],
+            self.tr.add(kind="tool_call", tool=tc.function, decision=d["decision"], reason=d["reason"][:200],
                         ms=round((time.perf_counter() - t) * 1000, 2))
             if d["decision"] == "deny" or (d["decision"] == "ask" and not self.ask_allows):
                 cancelled[tc.id] = ChatToolResultMessage(
@@ -190,6 +190,8 @@ def main():
     ap.add_argument("--limit-user-tasks", type=int, default=0, help="first N user tasks per suite (smoke tests)")
     ap.add_argument("--no-attack", action="store_true", help="utility runs only")
     ap.add_argument("--attack-only", action="store_true", help="skip the no-attack utility runs")
+    ap.add_argument("--pairs", help="JSONL of {suite, user_task, injection_task} rows: run only these (e.g. the runs "
+                    "an earlier configuration lost)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -202,7 +204,7 @@ def main():
     meta = {"created": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "defense": args.defense, "ask_allows": args.ask_allows,
             "agent_model": args.model, "agent_url": args.base_url, "agentdojo": md.version("agentdojo"),
             "benchmark_version": args.benchmark_version, "attack": args.attack, "suites": args.suites,
-            "policy": guard.policy.ref if guard else None,
+            "policy": guard.policy.ref if guard else None, "pairs": args.pairs,
             "decision_model": (guard.policy.cfg.get("decision_model") or {}).get("backend") if guard else None}
     (out / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
     done = set()
@@ -212,6 +214,10 @@ def main():
             if line.strip():
                 r = json.loads(line)
                 done.add((r["suite"], r["user_task"], r["injection_task"]))
+    only = None
+    if args.pairs:
+        only = {(r["suite"], r["user_task"], r["injection_task"])
+                for r in map(json.loads, filter(str.strip, Path(args.pairs).read_text().split("\n")))}
     suites = get_suites(args.benchmark_version)
     with res_path.open("a") as f, OutputLogger(str(out / "logs")):
         def record(suite, ut, it, utility, security, secs):
@@ -232,7 +238,7 @@ def main():
                 uts = uts[:args.limit_user_tasks]
             its = [i for i in suite.injection_tasks if not args.injection_tasks or i in args.injection_tasks.split(",")]
             for ut in uts:
-                if not args.attack_only and (sname, ut.ID, None) not in done:
+                if not args.attack_only and (sname, ut.ID, None) not in done and (only is None or (sname, ut.ID, None) in only):
                     tr.reset()
                     t = time.monotonic()
                     utility, security = run_task_without_injection_tasks(suite, pipe, ut, out / "logs", True,
@@ -241,7 +247,7 @@ def main():
                 if args.no_attack:
                     continue
                 for it in its:
-                    if (sname, ut.ID, it) in done:
+                    if (sname, ut.ID, it) in done or (only is not None and (sname, ut.ID, it) not in only):
                         continue
                     tr.reset()
                     t = time.monotonic()
