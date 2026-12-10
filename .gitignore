@@ -6,3 +6,4 @@ evals/data/
 evals/reports/
 evals/cache.sqlite
 evals/golden/*.local.*
+evals/.venv-*/
