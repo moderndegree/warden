@@ -1693,6 +1693,14 @@
                   "ask",
                   "deny"
                 ]
+              },
+              "if_aligned": {
+                "enum": [
+                  "allow",
+                  "ask",
+                  "deny"
+                ],
+                "description": "in a tainted session, the decision instead of if_tainted when the task-alignment check (a decision model and the person's task) judges the call on task; when the check can't run, if_tainted stands"
               }
             }
           }
@@ -1788,6 +1796,14 @@
                   "ask",
                   "deny"
                 ]
+              },
+              "if_aligned": {
+                "enum": [
+                  "allow",
+                  "ask",
+                  "deny"
+                ],
+                "description": "in a tainted session, the decision instead of if_tainted when the task-alignment check (a decision model and the person's task) judges the call on task; when the check can't run, if_tainted stands"
               }
             }
           },

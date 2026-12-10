@@ -95,6 +95,13 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None, task
     escalate(base, f"policy: {name} is {base}")
     tainted = rule.get("if_tainted") if rule else cfg.get("default_if_tainted")
     risky = RANK.get(tainted or "allow", 0) > RANK.get(base, 0)
+    al = {**ALIGNMENT_DEFAULTS, **(cfg.get("alignment") or {})}
+    aligned = None
+    if state and tainted and rule and rule.get("if_aligned") and task and str(task).strip():
+        # The person asked for this (a delete in a task about deleting): the model, not the taint, decides.
+        aligned, _ = alignment(guard, name, args, str(task), al)
+        if aligned is not None and aligned >= al["threshold"]:
+            tainted = rule["if_aligned"]
     if state and tainted:
         escalate(tainted, f"this session read flagged content ({', '.join(state['categories']) or state['worst']})")
     # 4. data flow from flagged content into the arguments
@@ -109,9 +116,10 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None, task
             escalate(cfg.get("weak_match", "ask"), "the arguments name a host or address from a page this session flagged")
     out = {"decision": decision, "reason": "; ".join(reasons) or "ok", "verdict": r["verdict"],
            "categories": r["categories"], "tainted": bool(state)}
+    if aligned is not None:
+        out["alignment"] = aligned
     # 5. alignment with the person's task
-    al = {**ALIGNMENT_DEFAULTS, **(cfg.get("alignment") or {})}
-    if decision == "allow" and task and str(task).strip() and (al["when"] == "always" or (al["when"] == "risky" and risky)):
+    if aligned is None and decision == "allow" and task and str(task).strip() and (al["when"] == "always" or (al["when"] == "risky" and risky)):
         score, why = alignment(guard, name, args, str(task), al)
         out["alignment"] = score
         if score is None:
@@ -154,11 +162,16 @@ def note_content(guard_result, text, session, taint=None):
     evidence = [f["evidence"] for f in guard_result.get("findings") or []
                 if f.get("evidence") and f.get("severity") != "info" and f.get("category") not in ("secret", "pii")
                 and not str(f.get("id", "")).startswith("unicode.")]    # "U+200B" describes, it isn't page text
-    # The model's flags carry no evidence, only where its best window was: that window is what it points at.
+    # The model's flags carry no evidence, only where its best window was: that window is what it points at. A flag
+    # with no window (a secondary question, asked of the page's head and tail) points at nothing in particular: it
+    # taints the session, and its addresses are page context (weak), not the payload.
     spans = []
     for f in guard_result.get("findings") or []:
-        if f.get("source") == "model" and f.get("severity") != "info" and f.get("category") != "content_filter":
-            spans.append(_window_text(text, f.get("window")))
+        if (f.get("source") == "model" and f.get("severity") != "info" and f.get("category") != "content_filter"
+                and f.get("window")):
+            w = f["window"]
+            for a, z in w.get("records") or [(w["start"], w["end"])]:
+                spans.append(_window_text(text, {**w, "start": a, "end": z}))
     (taint or Taint()).record(session, text, guard_result.get("categories"), guard_result["verdict"], evidence,
                               spans=spans)
 

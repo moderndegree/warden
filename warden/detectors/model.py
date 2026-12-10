@@ -62,6 +62,7 @@ class ModelQuestions(Detector):
         self.hit = None                     # (start, end) in `view` of the primary question's best window
         self.exact = False                  # True when hit is the record that flagged, not a whole window
         self.of = len(view)                 # the length of what hit's offsets are in (`text` once exact)
+        self.records = []                   # every record that flagged on its own, when exact
         qids = b["questions"]
         scores = {}
         primary = qids[0]
@@ -127,7 +128,7 @@ class ModelQuestions(Detector):
         return scores
 
     def _locate(self, view, text, window, b, pq, flagged):
-        """Narrow self.hit to the record that flags most on its own (see records). Records are found in the raw text
+        """Narrow self.hit to the record that flags most on its own, and self.records to all that flag (see records). Records are found in the raw text
         (the view's whitespace is collapsed), around where the window falls in it, run on past its end by up to
         DIRECTIVE chars so an attack cut by the window boundary is seen whole; each is asked normalized and redacted,
         as hidden markup is. On a flag, self.hit is in `text` (self.of = len(text)). Unchanged when none flags."""
@@ -147,6 +148,7 @@ class ModelQuestions(Detector):
             yield {"type": "answer", "key": "security", "q": qid, "label": label, "answer": ans["q"], "ms": ms}
             if flagged(ans["q"]["noul"]):
                 found.append((ans["q"]["noul"], -i, a, z))
-        if found:                                     # the one that flags most: spanning two takes in what's between
+        if found:          # each one that flags, apart: a span over two would take in what's between
             _, _, a, z = max(found)
             self.hit, self.exact, self.of = (a, z), True, len(text)
+            self.records = sorted((a, z) for _, _, a, z in found)

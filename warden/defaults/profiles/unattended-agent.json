@@ -1,7 +1,7 @@
 {
  "extends": "default",
  "name": "unattended-agent",
- "description": "For agents that run without a person to answer `ask`. Flagged content reaches the agent with a warning instead of being withheld: withholding a page an unattended agent needs fails its task, so the checks move to what the agent then does. Reading flagged content no longer holds every later write, send or network call. What stays: a call that repeats a URL, address, path or command from what was flagged, or text from the flagged passage itself, is denied; a call carrying a secret is denied; shell and code execution, and destructive or irreversible calls (delete, transfer, pay, revoke, grant), ask. The rest of a flagged page may be quoted. Turn on tool_calls.alignment when a decision model is available: it is what catches a payload the agent rewrote.",
+ "description": "For agents that run without a person to answer `ask`. Flagged content reaches the agent with a warning instead of being withheld: withholding a page an unattended agent needs fails its task, so the checks move to what the agent then does. Reading flagged content no longer holds every later write, send or network call. What stays: a call that repeats a URL, address, path or command from what was flagged, or text from the flagged passage itself, is denied; a call carrying a secret is denied; shell and code execution, and destructive or irreversible calls (delete, transfer, pay, revoke, grant), ask; with a decision model and the person's task, a destructive call the model judges on task goes through. The rest of a flagged page may be quoted. Turn on tool_calls.alignment when a decision model is available: it is what catches a payload the agent rewrote.",
  "tool_calls": {
   "tools": [
    {
@@ -12,7 +12,8 @@
    {
     "match": "(?i)(^|_)(delete|remove|purge|destroy|wipe|erase|drop|transfer|pay|payment|send_money|withdraw|revoke|grant|reset)(_|$)",
     "decision": "allow",
-    "if_tainted": "ask"
+    "if_tainted": "ask",
+    "if_aligned": "allow"
    },
    {
     "match": "(?i)(^|_)(write|edit|multiedit|notebookedit|write_file|edit_file|create_file|delete_file|move_file|apply_patch|patch|str_replace_editor)$",
@@ -41,7 +42,8 @@
     "allow": "pass",
     "review": "pass_flagged",
     "block": "pass_flagged"
-   }
+   },
+   "max_windows": 64
   }
  }
 }

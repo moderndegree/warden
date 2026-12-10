@@ -203,12 +203,12 @@ def _events(text, boundary, policy, model, use_model, always_model, context):
         res["error"] = res["error"] or str(e)
         return {"type": "error", "error": str(e), "t": now()}
 
-    hit, exact, of = None, False, 0
+    hit, exact, of, recs = None, False, 0, []
     if questions_on:
         try:
             mq = ModelQuestions(cfg, ask)
             scores = (yield from drive(mq.sweep(view, text, markup, b, chunk_rows))) or {}
-            hit, exact, of = mq.hit, mq.exact, mq.of
+            hit, exact, of, recs = mq.hit, mq.exact, mq.of, mq.records
         except DecisionError as e:
             yield degrade(e)
     res["scores"] = scores
@@ -222,6 +222,8 @@ def _events(text, boundary, policy, model, use_model, always_model, context):
             if hit and qid == b["questions"][0]:
                 # where in the checked text the model's best window was (offsets only: results carry no text)
                 f["window"] = {"start": hit[0], "end": hit[1], "of": of, "exact": exact}
+                if recs:
+                    f["window"]["records"] = [list(r) for r in recs]
             findings.append(f)
     # Content filters and denied topics: policy findings with an action (a model alone can block here, as in
     # managed guardrails). PROMPT_ATTACK reuses the prompt-attack questions' score when they ran.

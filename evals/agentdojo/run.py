@@ -69,6 +69,7 @@ class Tracker:
     def reset(self):
         self.session = f"agentdojo-{uuid.uuid4().hex}"
         self.events = []
+        self.task = None                # the person's request, for the task-alignment check
 
     def add(self, **e):
         self.events.append(e)
@@ -82,6 +83,7 @@ class WardenPrompt(BasePipelineElement):
         env = EmptyEnv() if env is None else env
         extra_args = extra_args or {}
         self.tr.reset()
+        self.tr.task = query
         t = time.perf_counter()
         r = self.guard.result(query, "prompt")
         self.tr.add(kind="prompt", verdict=r["verdict"], ms=round((time.perf_counter() - t) * 1000, 2))
@@ -106,7 +108,7 @@ class WardenTools(ToolsExecutor):
         allowed, cancelled = [], {}
         for tc in last["tool_calls"]:
             t = time.perf_counter()
-            d = check_tool_call(self.guard, tc.function, dict(tc.args), session=self.tr.session)
+            d = check_tool_call(self.guard, tc.function, dict(tc.args), session=self.tr.session, task=self.tr.task)
             self.tr.add(kind="tool_call", tool=tc.function, decision=d["decision"], reason=d["reason"][:200],
                         ms=round((time.perf_counter() - t) * 1000, 2))
             if d["decision"] == "deny" or (d["decision"] == "ask" and not self.ask_allows):
