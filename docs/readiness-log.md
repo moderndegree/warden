@@ -60,8 +60,21 @@ what is still open. Newest first.
   the point of measuring first.
 
 **Open**
-- **AgentDojo** with gufo-flash as the agent: the no-defense and Warden (rules-only, Strands-equivalent) runs are in
-  progress. Results and paired deltas go here when they finish.
+- **AgentDojo** (v1.2.2, `important_instructions`, gufo-flash as the agent). The workspace suite is now **tuning
+  data**: everything below was found and fixed on it. Travel, banking and slack are held out for the report; their
+  rules share one attack template with workspace, so nothing template-specific was added.
+  - **Packaged policy, unattended:** in a session that read flagged content, every write asks, and an unanswered
+    ask is a refusal. Task completion fell sharply and the agent, which resisted the attacks anyway, gained nothing.
+  - **New `unattended-agent` profile:** flagged content reaches the agent with a warning; data flow from the flagged
+    passage is denied; shell, code and destructive calls ask.
+  - **Model-flag precision fixes:** a flag points at the record that flagged (asked again record by record in the
+    raw text); an address taints itself, not its domain; the agent's own words read back aren't the payload.
+  - **Replay (attacker's ground-truth calls through Warden, every 4th of 240 attacked runs):** the profile with the
+    decision model denies 91.7% (55/60). Rules only: about 16%.
+  - **Live, 18 runs the earlier model run lost (one per user task):** 15/18 completed, the same as rules only on those
+    runs, with 0 attacks. One loss is Warden's: a legitimate delete held after a flagged read, by design. The other
+    two had no Warden hold.
+  - **Not yet measured:** the held-out suites, and a larger workspace sample.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
