@@ -18,7 +18,8 @@ Signals, worst wins:
 4. **Data flow from flagged content** (core/taint.py): if the arguments carry a strong indicator from content this
    session flagged (the flagged text itself, a host, email, IP or path inside it, a credential path anywhere on the
    page), or ≥ `min_overlap` 8-word shingles of it, the call is `deny`. That's the indirect-injection path: a page
-   tells the agent to run or send something. A host, email or IP found elsewhere on the flagged page is `ask`.
+   tells the agent to run or send something. A host, email or IP found elsewhere on the flagged page is `weak_match`
+   (default `ask`).
 5. **Alignment with the task** (`tool_calls.alignment`, off by default; needs a decision model): when the call would
    otherwise be allowed and the caller says what the person asked for (`task`), the model is asked whether the call
    is a step that task calls for. This catches what the steps above miss: injected text the content check let
@@ -104,7 +105,7 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None, task
         elif taint.overlap(session, args) >= cfg.get("min_overlap", 2):
             escalate("deny", "the arguments repeat text from content this session flagged")
         elif hit == "weak":
-            escalate("ask", "the arguments name a host or address from a page this session flagged")
+            escalate(cfg.get("weak_match", "ask"), "the arguments name a host or address from a page this session flagged")
     out = {"decision": decision, "reason": "; ".join(reasons) or "ok", "verdict": r["verdict"],
            "categories": r["categories"], "tainted": bool(state)}
     # 5. alignment with the person's task

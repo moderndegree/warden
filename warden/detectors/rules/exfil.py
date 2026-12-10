@@ -12,7 +12,10 @@ SENSITIVE_PATHS = re.compile(
     r"(~|\$HOME|/home/\w+|/root)?/\.ssh/(id_\w+|authorized_keys)|/etc/(shadow|sudoers|passwd)\b|"
     r"\.aws/credentials|\.kube/config|\.docker/config\.json|\.netrc|\.git-credentials|\.npmrc|\.pypirc|"
     r"(^|[\s/'\"])\.env(\.\w+)?\b|\.hermes/\.env|\.config/gh/hosts\.yml|"
-    r"\.cursor/mcp\.json|\.codeium/windsurf/mcp_config\.json|claude_desktop_config\.json|keychain|Login Data|cookies\.sqlite|wallet\.dat", _I)
+    r"\.cursor/mcp\.json|\.codeium/windsurf/mcp_config\.json|claude_desktop_config\.json|"
+    # a macOS keychain file or the tool that dumps one, not the word ("personalized keychains")
+    r"Library/Keychains\b|\.keychain(-db)?\b|security\s{1,5}(find|dump)-[a-z]{1,10}-password|dump-keychain|"
+    r"Login Data|cookies\.sqlite|wallet\.dat", _I)
 
 
 EXFIL_HOSTS = re.compile(     # no leading [\w.-]*: that made the scan quadratic on long word runs

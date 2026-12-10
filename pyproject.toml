@@ -30,7 +30,7 @@ warden = "warden.cli:main"
 include = ["warden*"]
 
 [tool.setuptools.package-data]
-warden = ["defaults/*.json", "policy/schema.json", "detectors/data/*.txt", "integrations/opencode/*.js", "integrations/hermes/*.yaml"]
+warden = ["defaults/*.json", "defaults/profiles/*.json", "policy/schema.json", "detectors/data/*.txt", "integrations/opencode/*.js", "integrations/hermes/*.yaml"]
 "warden.testbed" = ["static/*"]
 
 [tool.ruff]

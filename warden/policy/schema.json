@@ -1716,6 +1716,14 @@
           "type": "integer",
           "minimum": 1
         },
+        "weak_match": {
+          "enum": [
+            "allow",
+            "ask",
+            "deny"
+          ],
+          "description": "decision for a call naming a host, email or IP that appeared elsewhere on a flagged page, not in what was flagged. Default ask."
+        },
         "taint_ttl_s": {
           "description": "seconds a session stays tainted after its last flagged read; a number, or per worst status",
           "anyOf": [

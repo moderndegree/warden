@@ -254,6 +254,27 @@ d = guard.tool_call("bash", {"command": cmd}, session=session_id,     # allow / 
 reply = guard.check(model_reply, "output").transformed_text or model_reply
 ```
 
+## Agents that run without a person
+
+The packaged policy assumes someone answers `ask`. Once a session reads flagged content, every later write, send or
+network call asks. With nobody to answer, an `ask` is a refusal, and the agent can't finish ordinary work. On
+AgentDojo's workspace tasks, with an agent model that resisted every attack, the packaged policy cut task completion
+from 97% to 63% and prevented nothing.
+
+For unattended agents, extend the packaged `unattended-agent` profile:
+
+```json
+{"extends": "unattended-agent"}
+```
+
+In a session that read flagged content, it keeps the checks that follow the attacker's data:
+- a call repeating a URL, address, path or text from what was flagged is `deny`;
+- a call carrying a secret is `deny`;
+- shell and code execution `ask`.
+
+Ordinary writes, sends and network calls go through. The cost is an attack the agent rewrote into new words, which
+only the task-alignment check catches. Turn on `tool_calls.alignment` when you have a decision model.
+
 ## Your agent's tool names
 
 The packaged `tool_calls.tools` patterns cover common shell, write, network, send and read-only tool names (Claude

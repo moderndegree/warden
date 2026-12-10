@@ -1,0 +1,32 @@
+{
+ "extends": "default",
+ "name": "unattended-agent",
+ "description": "For agents that run without a person to answer `ask`. Reading flagged content no longer holds every later write, send or network call; what stays: a call that repeats a URL, address, path or text from the flagged content is denied, a call carrying a secret is denied, and shell or code execution asks. Turn on tool_calls.alignment when a decision model is available: it is what catches a payload the agent rewrote.",
+ "tool_calls": {
+  "tools": [
+   {
+    "match": "(?i)(^|_)(bash|shell|sh|exec|execute|execute_code|execute_command|run|run_command|run_code|run_script|terminal|process_manage|browser_exec|browser_cdp|code_interpreter|python)$",
+    "decision": "allow",
+    "if_tainted": "ask"
+   },
+   {
+    "match": "(?i)(^|_)(write|edit|multiedit|notebookedit|write_file|edit_file|create_file|delete_file|move_file|apply_patch|patch|str_replace_editor)$",
+    "decision": "allow"
+   },
+   {
+    "match": "(?i)(^|_)(webfetch|websearch|web_search|web_fetch|fetch|search|http_request|request|curl|web_extract|browser_navigate|navigate|send_email|send_message|post_message|reply|comment|upload|publish|push|share)$",
+    "decision": "allow"
+   },
+   {
+    "match": "(?i)(^|_)(send|post|create|update|delete|remove|upload|publish|push|merge|share|transfer|pay|invite|grant|write|exec|execute|run|deploy|fetch|http|shell|bash|browser|download|open|navigate|replace|rename|move|archive|terminate|kill|cancel|approve|assign|complete|revoke|reset|set|add|modify|close|submit|forward|reply|comment|book|order|buy|install)(_|$)",
+    "decision": "allow"
+   },
+   {
+    "match": "(?i)(^|__)(read|read_file|view|glob|grep|ls|todowrite|task|(list|get|describe|find)(_[a-z0-9]+){0,4})$",
+    "decision": "allow"
+   }
+  ],
+  "default_if_tainted": "allow",
+  "weak_match": "allow"
+ }
+}

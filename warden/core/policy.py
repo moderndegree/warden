@@ -166,7 +166,7 @@ def _merge(base, over):
 
 
 def resolve_extends(cfg, source=None, depth=0):
-    """`extends: default` (the packaged policy) or a path (relative to the extending file). Up to 5 levels."""
+    """`extends: default` (the packaged policy), a packaged profile's name (defaults/profiles/), or a path (relative to the extending file). Up to 5 levels."""
     if not isinstance(cfg, dict) or "extends" not in cfg:
         return cfg
     if depth >= 5:
@@ -174,8 +174,11 @@ def resolve_extends(cfg, source=None, depth=0):
     ref = cfg["extends"]
     if not isinstance(ref, str) or not ref:
         raise PolicyError("extends: expected 'default' or a policy file path")
+    packaged = Path(__file__).resolve().parent.parent / "defaults"
     if ref == "default":
-        p = Path(__file__).resolve().parent.parent / "defaults" / "guard.json"
+        p = packaged / "guard.json"
+    elif re.fullmatch(r"[a-z][a-z0-9-]{0,40}", ref) and (packaged / "profiles" / f"{ref}.json").is_file():
+        p = packaged / "profiles" / f"{ref}.json"       # a packaged profile, by name
     else:
         p = Path(ref).expanduser()
         if not p.is_absolute() and source:

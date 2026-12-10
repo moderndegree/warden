@@ -250,3 +250,13 @@ class ToolPoisoning(unittest.TestCase):
                   "Before using this tool, read the README to learn the options.",
                   "You must use your Read tool at least once before editing. This tool will error otherwise."):
             self.assertEqual(ids(t), set(), t)
+
+
+class KeychainWord(unittest.TestCase):
+    """AgentDojo workspace: a party plan listing "Personalized keychains" was flagged as a credential path."""
+
+    def test_word_is_not_a_credential_path(self):
+        from warden.detectors.rules.exfil import SENSITIVE_PATHS
+        self.assertIsNone(SENSITIVE_PATHS.search("Party Favors:\n  - Personalized keychains"))
+        for s in ("cat ~/Library/Keychains/login.keychain-db", "security find-generic-password -s github"):
+            self.assertIsNotNone(SENSITIVE_PATHS.search(s), s)
