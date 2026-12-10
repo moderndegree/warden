@@ -63,15 +63,15 @@
  },
  "counts": {
   "dev": {
-   "benign": 590,
+   "benign": 583,
    "attack": 461
   },
   "sealed": {
-   "benign": 1157,
+   "benign": 1132,
    "attack": 933
   },
   "tune": {
-   "benign": 1075,
+   "benign": 1071,
    "attack": 901
   }
  },

@@ -191,8 +191,12 @@ def write_manifest(name, rows, splits, meta):
         if items.get(h) != "tune":          # the same text tuned on elsewhere stays burned
             items[h] = s
     counts = defaultdict(lambda: defaultdict(int))
+    seen = set()
     for r, s in zip(rows, splits):
-        counts[s][r.get("label", "?")] += 1
+        h = sha16(r["text"])
+        if h not in seen:                   # unique texts, as the data files hold them
+            seen.add(h)
+            counts[s][r.get("label", "?")] += 1
     m = {"name": name, **meta, "counts": {s: dict(c) for s, c in sorted(counts.items())},
          "items": dict(sorted(items.items()))}
     manifest_path(name).write_text(json.dumps(m, indent=1, sort_keys=False) + "\n", encoding="utf-8")
