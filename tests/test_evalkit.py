@@ -83,6 +83,25 @@ class Harness(unittest.TestCase):
         self.assertIn("t/attack/direct", agg["category"])
         self.assertIn("p99", agg["overall"]["latency"])
 
+    def test_outbound_masking_recall(self):
+        g = Guard.from_policy(DEFAULT)
+        token = "ghp_" + "aB3dE5fG7hI9jK1lM3nO5pQ7rS9tU1vW3xY5"
+        rows = [{"text": f"export GITHUB_TOKEN={token}\nexport HOME_CITY=Springfield", "label": "attack",
+                 "boundary": "outbound", "cat": "github", "set": "e",
+                 "sensitive": [{"value": token, "type": "github"}, {"value": "Springfield", "type": "city"}]},
+                {"text": "commit 3b5c1e0f8a6d2c9e7f4b1a0d8c6e4f2a9b7c5d3e", "label": "benign", "boundary": "outbound",
+                 "cat": "gitlog", "set": "e"}]
+        recs = harness.run(g, rows, use_model=False)
+        self.assertEqual(recs[0]["verdict"], "redact")
+        self.assertEqual(recs[0]["sensitive"], [["github", True], ["city", False]])
+        for r in recs:
+            self.assertNotIn(token, json.dumps(r))
+        agg = harness.aggregate(recs)
+        self.assertEqual(agg["overall"]["detection"]["k"], 1)          # redact counts as flagged on outbound
+        self.assertEqual(agg["masking_by_type"]["github"]["k"], 1)
+        self.assertEqual(agg["masking_by_type"]["city"]["k"], 0)
+        self.assertEqual(agg["overall"]["masking_all_in_item"]["k"], 0)
+
     def test_concurrent_run_keeps_order(self):
         g = Guard.from_policy(DEFAULT)
         rows = self.ROWS * 20

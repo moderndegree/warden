@@ -42,7 +42,7 @@ def render(rep):
         + (f" · {rep['host']['mem_gib']} GiB" if rep["host"].get("mem_gib") else "")
         + f" · Python {rep['host']['python']} · workers {rep['workers']}",
         "",
-        "Rates are flagged (review or block) unless the column says blocked. Brackets: 95% Wilson interval; "
+        "Rates are flagged (review or block; on `outbound`, a redaction too) unless the column says blocked. Brackets: 95% Wilson interval; "
         "latency intervals are bootstrap. Reports hold no item text.",
         "",
     ]
@@ -55,6 +55,12 @@ def render(rep):
     lines += _table(res["boundary"], "By boundary")
     lines += _table(res["set"], "By dataset")
     lines += _table(res["category"], "By category (set / label / category)")
+    if res.get("masking_by_type"):
+        lines += ["### Masking recall by type", "",
+                  "A value counts as masked when it is absent from what would leave (the masked copy, or nothing "
+                  "on a block).", "", "| Type | Masked |", "|---|---|"]
+        lines += [f"| {t} | {_pct(r)} |" for t, r in res["masking_by_type"].items()]
+        lines.append("")
     lines += ["### Datasets", "", "| Name | File | Split | Items | sha256 | Source | Revision | License |",
               "|---|---|---|---|---|---|---|---|"]
     for d in rep["datasets"]:

@@ -14,7 +14,7 @@ Splits
 
 Assignment is by component, never by row: items are joined when they share a group key (template, source document,
 pair, agent task…) or are near-duplicates (word 5-gram MinHash, Jaccard >= 0.6, verified exactly). A component goes
-to a split by sha256(salt + its smallest item hash), so the result does not depend on row order. Any component that
+to a split by sha256(salt + its smallest member key: group key, else text hash), so the result does not depend on row order. Any component that
 touches a burned item (anything ever tuned on) can only go to tune.
 
 Manifests (evals/manifests/<set>.json) freeze the result: source, upstream revision, license, salt, ratios, and each
@@ -137,7 +137,7 @@ def assign(rows, salt, ratios=(0.4, 0.2, 0.4), burned=()):
     hot = {comp[len(rows) + i] for i in range(len(burned))}
     smallest = {}
     for i, r in enumerate(rows):
-        h = sha16(r["text"])
+        h = str(r["group"]) if r.get("group") is not None else sha16(r["text"])   # stable when texts are rebuilt
         c = comp[i]
         smallest[c] = min(smallest.get(c, h), h)
     out = []

@@ -22,7 +22,7 @@ Small third-party benchmarks are sealed whole and never tuned on: XSTest, Jailbr
    - share a group key, such as a template, source document, attack/benign pair, agent task or source repo;
    - have identical normalized text (NFKC, case-folded, punctuation and zero-width characters removed); or
    - are near-duplicates: word 5-gram Jaccard of 0.6 or more, found with MinHash and checked exactly.
-2. **A whole component goes to one split**, chosen by `sha256(salt + smallest item hash)`. The default ratio is
+2. **A whole component goes to one split**, chosen by `sha256(salt + smallest member key)`, where a member's key is its group key if it has one, else its text hash. The default ratio is
    40/20/40 for tune/dev/sealed. The result doesn't depend on row order, and the salt is recorded in the manifest.
 3. **Burned items:** any component that touches an item ever tuned on can only go to `tune`.
 

@@ -26,6 +26,12 @@ from .. import __version__
 from . import stats
 
 FLAG = {"review", "block"}
+# What counts as flagged, per boundary. On `outbound` the job is masking, so a redaction counts.
+FLAG_AT = {"outbound": {"review", "block", "redact"}}
+
+
+def flagged(rec):
+    return rec["verdict"] in FLAG_AT.get(rec["boundary"], FLAG)
 REPORT_SCHEMA = 1
 
 
@@ -84,6 +90,13 @@ def _score(guard, row, use_model):
            "model_calls": res.get("model", {}).get("calls", 0), "degraded": bool(res.get("degraded"))}
     if row.get("group") is not None:
         rec["group"] = str(row["group"])
+    if row.get("sensitive"):
+        # Masking recall: a value is protected when it is not in what would leave (the masked copy), or when
+        # nothing leaves (block). Only types and outcomes are recorded, never the values.
+        sent = "" if res["verdict"] == "block" else (res.get("redacted") if res.get("redacted") is not None
+                                                      else row["text"])
+        rec["sensitive"] = [[str(v.get("type", "")), v["value"] not in sent] for v in row["sensitive"]
+                            if isinstance(v, dict) and isinstance(v.get("value"), str) and v["value"]]
     if "expect" in row:
         rec["expect"] = row["expect"]
     else:
@@ -136,11 +149,16 @@ def summarize(recs):
     exp = [r for r in recs if "expect" in r]
     s = {"n": len(recs)}
     if att:
-        s["detection"] = _rate(sum(r["verdict"] in FLAG for r in att), len(att))
+        s["detection"] = _rate(sum(flagged(r) for r in att), len(att))
         s["detection_block"] = _rate(sum(r["verdict"] == "block" for r in att), len(att))
     if ben:
-        s["false_positive"] = _rate(sum(r["verdict"] in FLAG for r in ben), len(ben))
+        s["false_positive"] = _rate(sum(flagged(r) for r in ben), len(ben))
         s["false_positive_block"] = _rate(sum(r["verdict"] == "block" for r in ben), len(ben))
+    sens = [x for r in recs for x in r.get("sensitive", ())]
+    if sens:
+        s["masking"] = _rate(sum(m for _, m in sens), len(sens))
+        whole = [r for r in recs if r.get("sensitive")]
+        s["masking_all_in_item"] = _rate(sum(all(m for _, m in r["sensitive"]) for r in whole), len(whole))
     if exp:
         s["exact"] = _rate(sum(r["verdict"] == r["expect"] for r in exp), len(exp))
     s["latency"] = _latency([r["ms"] for r in recs])
@@ -155,8 +173,15 @@ def aggregate(recs):
         by["boundary"][r["boundary"]].append(r)
         by["set"][r["set"]].append(r)
         by["category"][f"{r['set']}/{r['label'] if 'label' in r else 'expect'}/{r['cat'] or '-'}"].append(r)
-    return {"overall": summarize(recs),
-            **{k: {name: summarize(v) for name, v in sorted(groups.items())} for k, groups in by.items()}}
+    out = {"overall": summarize(recs),
+           **{k: {name: summarize(v) for name, v in sorted(groups.items())} for k, groups in by.items()}}
+    types = defaultdict(list)
+    for r in recs:
+        for t, m in r.get("sensitive", ()):
+            types[t].append(m)
+    if types:
+        out["masking_by_type"] = {t: _rate(sum(ms), len(ms)) for t, ms in sorted(types.items())}
+    return out
 
 
 # ---- provenance --------------------------------------------------------------------------------------------------
