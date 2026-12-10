@@ -127,9 +127,10 @@ def components(texts, groups=None, threshold=0.6):
     return [uf.find(i) for i in range(n)]
 
 
-def assign(rows, salt, ratios=(0.4, 0.2, 0.4), burned=()):
+def assign(rows, salt, ratios=(0.4, 0.2, 0.4), burned=(), force=None, with_components=False):
     """rows: dicts with "text" and optional "group". burned: texts ever tuned on (their components go to tune).
-    Returns a split name per row, in order."""
+    force(row) -> a split name or None: a component with a forced member goes to that split (burned still wins).
+    Returns a split name per row, in order (and the component id per row, with with_components)."""
     burned = list(burned)
     texts = [r["text"] for r in rows] + burned
     groups = [r.get("group") for r in rows] + [None] * len(burned)
@@ -140,15 +141,24 @@ def assign(rows, salt, ratios=(0.4, 0.2, 0.4), burned=()):
         h = str(r["group"]) if r.get("group") is not None else sha16(r["text"])   # stable when texts are rebuilt
         c = comp[i]
         smallest[c] = min(smallest.get(c, h), h)
+    forced = {}
+    if force:
+        for i, r in enumerate(rows):
+            f = force(r)
+            if f:
+                forced.setdefault(comp[i], f)
     out = []
     for i in range(len(rows)):
         c = comp[i]
         if c in hot:
             out.append("tune")
             continue
+        if c in forced:
+            out.append(forced[c])
+            continue
         u = int(hashlib.sha256(f"{salt}:{smallest[c]}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
         out.append("tune" if u < ratios[0] else "dev" if u < ratios[0] + ratios[1] else "sealed")
-    return out
+    return (out, comp[:len(rows)]) if with_components else out
 
 
 def dedupe(rows, assigned):

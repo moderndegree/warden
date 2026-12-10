@@ -43,6 +43,15 @@ class Splits(unittest.TestCase):
         for salt in ("a", "b", "c"):
             self.assertEqual(splits.assign(rows, salt, burned=[BASE])[0], "tune")
 
+    def test_forced_components_and_burning(self):
+        rows = [{"text": BASE, "sealed": True}, {"text": BASE.replace("strong", "very strong")},
+                {"text": "unrelated words about gardening and tomatoes in summer"}]
+        force = lambda r: "sealed" if r.get("sealed") else None  # noqa: E731
+        for salt in ("a", "b", "c", "d"):
+            out = splits.assign(rows, salt, force=force)
+            self.assertEqual(out[:2], ["sealed", "sealed"])          # the near-duplicate follows the forced item
+            self.assertEqual(splits.assign(rows, salt, force=force, burned=[BASE])[:2], ["tune", "tune"])
+
     def test_dedupe_drops_repeats_and_refuses_cross_split_copies(self):
         rows, a = splits.dedupe([{"text": "x"}, {"text": "x"}, {"text": "y"}], ["tune", "tune", "sealed"])
         self.assertEqual(([r["text"] for r in rows], a), (["x", "y"], ["tune", "sealed"]))
