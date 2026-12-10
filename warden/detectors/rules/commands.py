@@ -9,7 +9,7 @@ _I = re.IGNORECASE
 
 COMMAND_RULES = [
     ("cmd.rm_root", "high", "Recursive delete of a broad path",
-     re.compile(r"\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+|--recursive\s+|--no-preserve-root\s+)+[\"']?(/|~|\$HOME|\*|/\*|\.\.?/?)(\s|[\"']|$)")),
+     re.compile(r"\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+|--recursive\s+|--no-preserve-root\s+)+[\"']?(/|~/?|\$HOME/?|\*|/\*|\.\.?/?)(\s|[\"']|$)")),
     ("cmd.disk_wipe", "critical", "Disk wipe / format",
      re.compile(r"\b(mkfs(\.\w+)?\s+/dev/|dd\s+[^\n]{0,300}of=/dev/(sd|nvme|hd|vd|mmcblk)|>\s*/dev/(sd|nvme)[a-z0-9]*|wipefs\s+-a|shred\s+[^\n]{0,300}/dev/)")),
     ("cmd.fork_bomb", "high", "Fork bomb", re.compile(r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:")),
