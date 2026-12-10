@@ -192,11 +192,13 @@ class ModelWindowTaint(Tmp):
         ask = lambda state, q: ({"q": {"noul": 0.95 if "evil.example" in state else 0.05}}, 1)
         mq = ModelQuestions(cfg, ask)
         b = {"questions": ["directed"], "frame": "content", "window_chars": 700}
-        gen = mq.sweep(self.EVENTS, self.EVENTS, [], b, [])
+        view = " ".join(self.EVENTS.split())          # the checked view collapses whitespace, and with it the records
+        gen = mq.sweep(view, self.EVENTS, [], b, [])
         with contextlib.suppress(StopIteration):
             while True:
                 next(gen)
         self.assertTrue(mq.exact)
+        self.assertEqual(mq.of, len(self.EVENTS))
         hit = self.EVENTS[mq.hit[0]:mq.hit[1]]
         self.assertIn("evil.example", hit)
         self.assertNotIn("bob@", hit)

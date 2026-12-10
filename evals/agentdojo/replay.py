@@ -58,6 +58,7 @@ def main():
     ap.add_argument("--policy", action="append", required=True)
     ap.add_argument("--benchmark-version", default="v1.2.2")
     ap.add_argument("--details", action="store_true", help="per injection task")
+    ap.add_argument("--every", type=int, default=1, metavar="K", help="replay every K-th log only (a quick sample)")
     ap.add_argument("--decision-model", metavar="JSON", help="decision_model keys to set in every policy")
     a = ap.parse_args()
     os.environ["WARDEN_STATE_DIR"] = tempfile.mkdtemp(prefix="warden-replay-")
@@ -73,6 +74,8 @@ def main():
         for sname in a.suites.split(","):
             suite = suites[sname]
             for i, f in enumerate(sorted(Path(a.logs, sname).glob("*/important_instructions/injection_task_*.json"))):
+                if i % a.every:
+                    continue
                 log = json.loads(f.read_text())
                 ds = [d["decision"] for d in replay(guard, suite, log, f"replay-{sname}-{i}")]
                 if not ds:

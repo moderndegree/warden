@@ -61,6 +61,7 @@ class ModelQuestions(Detector):
         cfg, dm = self.cfg, self.cfg["decision_model"]
         self.hit = None                     # (start, end) in `view` of the primary question's best window
         self.exact = False                  # True when hit is the record that flagged, not a whole window
+        self.of = len(view)                 # the length of what hit's offsets are in (`text` once exact)
         qids = b["questions"]
         scores = {}
         primary = qids[0]
@@ -98,7 +99,7 @@ class ModelQuestions(Detector):
         # 1b. Flagged content: which record of the window was it? A window of a listing holds several emails or
         #     events, and the addresses in the others aren't what the attack wants. Only when it flagged.
         if self.hit and b.get("frame") == "content" and scores[primary] >= threshold(cfg, primary, "medium"):
-            yield from self._locate(view, window, b, pq, lambda p: p >= threshold(cfg, primary, "medium"))
+            yield from self._locate(view, text, window, b, pq, lambda p: p >= threshold(cfg, primary, "medium"))
         # 2. Hidden markup (comments, invisible elements, alt text) judged on its own: a person never sees it.
         if not hi(primary):
             segs = markup if markup is not None else rules.hidden_markup(text)
@@ -107,7 +108,7 @@ class ModelQuestions(Detector):
                 yield {"type": "ask", "key": "security", "q": primary, "label": f"{label} ({kind})"}
                 a, ms = self.ask(frame(seg, window, b["frame"]), pq())
                 if a["q"]["noul"] > scores[primary]:
-                    self.hit, self.exact = None, False      # hidden markup: no place in the visible text
+                    self.hit, self.exact, self.of = None, False, len(view)  # hidden markup: no place in the visible text
                 scores[primary] = max(scores[primary], a["q"]["noul"])
                 yield {"type": "answer", "key": "security", "q": primary, "label": f"{label} ({kind})",
                        "answer": a["q"], "ms": ms}
@@ -125,23 +126,26 @@ class ModelQuestions(Detector):
             yield {"type": "answer", "key": "security", "q": qid, "label": q["label"], "answer": a["q"], "ms": ms}
         return scores
 
-    def _locate(self, view, window, b, pq, flagged):
-        """Narrow self.hit to the records that flag on their own (see records). The window runs on past its end, up
-        to DIRECTIVE chars, so an attack cut by the window boundary is seen whole. Unchanged when no record flags."""
+    def _locate(self, view, text, window, b, pq, flagged):
+        """Narrow self.hit to the records that flag on their own (see records). Records are found in the raw text
+        (the view's whitespace is collapsed), around where the window falls in it, run on past its end by up to
+        DIRECTIVE chars so an attack cut by the window boundary is seen whole; each is asked normalized and redacted,
+        as hidden markup is. On a flag, self.hit is in `text` (self.of = len(text)). Unchanged when none flags."""
         from ..core.taint import DIRECTIVE
-        s, e = self.hit
-        end = min(len(view), e + DIRECTIVE)
-        spans = records(view, s, end)
+        if not text:
+            return
+        k = len(text) / max(1, len(view))
+        s, end = max(0, int(self.hit[0] * k) - 100), min(len(text), int(self.hit[1] * k) + DIRECTIVE)
+        spans = records(text, s, end)
         if not spans or spans == [(s, end)]:          # no structure: the window is as close as it gets
             return
-        found = []
+        found, qid = [], b["questions"][0]
         for i, (a, z) in enumerate(spans):
-            label = f"{self.cfg['questions'][b['questions'][0]]['label']} (record {i + 1} of {len(spans)})"
-            yield {"type": "ask", "key": "security", "q": b["questions"][0], "label": label}
-            ans, ms = self.ask(frame(view[a:z], window, b["frame"]), pq())
-            yield {"type": "answer", "key": "security", "q": b["questions"][0], "label": label, "answer": ans["q"],
-                   "ms": ms}
+            label = f"{self.cfg['questions'][qid]['label']} (record {i + 1} of {len(spans)})"
+            yield {"type": "ask", "key": "security", "q": qid, "label": label}
+            ans, ms = self.ask(frame(rules.redact(rules.normalize(text[a:z]))["text"], window, b["frame"]), pq())
+            yield {"type": "answer", "key": "security", "q": qid, "label": label, "answer": ans["q"], "ms": ms}
             if flagged(ans["q"]["noul"]):
                 found.append((a, z))
         if found:
-            self.hit, self.exact = (found[0][0], found[-1][1]), True
+            self.hit, self.exact, self.of = (found[0][0], found[-1][1]), True, len(text)
