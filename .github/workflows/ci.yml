@@ -32,4 +32,5 @@ jobs:
           WARDEN_PERF_FACTOR: "2"                       # shared runners: tests/test_perf.py budgets x2
           WARDEN_REQUIRE_SDKS: ${{ matrix.python == '3.15' && '1' || '' }}
       - run: python evals/fetch.py                     # public eval sets (git-ignored)
+      - run: python evals/splits.py verify             # upstream drift against the frozen manifests
       - run: python evals/baseline.py check --golden rules_only

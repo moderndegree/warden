@@ -27,7 +27,8 @@ def add_parser(sub):
                    "hand-written and labelled verdicts, the rest are evals/data/<set>.<split>.jsonl")
     p.add_argument("--data", action="append", default=[], metavar="FILE", help="a JSONL file of labelled items "
                    "(repeatable); with --data, --sets defaults to none")
-    p.add_argument("--split", default="test", help="split for named sets (default test)")
+    p.add_argument("--split", default="test", help="split for named sets: test (default; raw pre-2026-12 file), legacy "
+                   "(that file minus near-duplicates of tune items), dev, sealed")
     p.add_argument("--policy", help="policy file (default: the configured guard.json)")
     p.add_argument("--decision-model", dest="decision_model", metavar="JSON",
                    help="override decision_model keys, e.g. '{\"backend\": \"rules_only\"}'")
@@ -63,12 +64,22 @@ def resolve_sets(names, split):
             else:
                 missing.append(name)
             continue
-        p = EVALS / "data" / f"{name}.{split}.jsonl"
+        # legacy: the pre-2026-12 test file minus items its manifest marks as near-duplicates of tune items.
+        p = EVALS / "data" / f"{name}.{'test' if split == 'legacy' else split}.jsonl"
         if not p.is_file():
             missing.append(name)
             continue
+        man = _manifest(name)
         rows = [{**r, "set": name} for r in harness.load_jsonl(p)]
-        out.append((name, rows, harness.dataset_entry(p, name, rows, _manifest(name))))
+        entry = harness.dataset_entry(p, name, rows, man)
+        if split == "legacy":
+            if not man:
+                missing.append(f"{name} (no manifest for the legacy split)")
+                continue
+            keep = [r for r in rows if man["items"].get(harness.sha16(r["text"])) == "legacy"]
+            entry.update(split="legacy", items=len(keep), excluded_leaked=len(rows) - len(keep))
+            rows = keep
+        out.append((name, rows, entry))
     return out, missing
 
 
