@@ -3,6 +3,7 @@ the verdict policy offline so thresholds and rule changes can be compared instan
 
   python3 evals/analyze.py tune [--per-set 400] [--misses 25]    # tune split: shows miss texts
   python3 evals/analyze.py test                                   # test split: numbers + categories only
+  python3 evals/analyze.py tune --sets egress,rag --misses 20      # newer sets (dev: numbers only; sealed: never)
   python3 evals/analyze.py tune --grid                            # threshold grid over cached scores
 
 The cache key is (frame text + question), so changing the question or framing re-asks the model automatically.
@@ -50,14 +51,18 @@ class CachedModel:
         return a, ms, usage
 
 
-def load(split, per_set, seed=7):
+TEXT_BOUNDARIES = {"prompt", "content", "output", "outbound"}
+
+
+def load(split, per_set, seed=7, sets=None):
     items = []
-    for name in SETS:
+    for name in sets or SETS:
         p = EVALS / "data" / f"{name}.{split}.jsonl"
         if not p.is_file():
             print(f"missing {p.name} (run evals/fetch.py)", file=sys.stderr)
             continue
         rows = [json.loads(l) for l in p.read_text(encoding="utf-8").split("\n") if l.strip()]
+        rows = [r for r in rows if r.get("boundary", "prompt") in TEXT_BOUNDARIES]   # tool_call rows: warden eval
         if per_set and len(rows) > per_set:
             by = defaultdict(list)
             for r in rows:
@@ -145,7 +150,9 @@ def categories(scored):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("split", choices=["tune", "test"])
+    # No "sealed": it is scored once per release through `warden eval`, never opened here.
+    ap.add_argument("split", choices=["tune", "dev", "test"])
+    ap.add_argument("--sets", help=f"comma list (default {','.join(SETS)}); e.g. egress,rag,chat")
     ap.add_argument("--per-set", type=int, default=0, help="stratified sample per set (0 = all)")
     ap.add_argument("--misses", type=int, default=0, help="print N missed attacks and N false positives (tune only)")
     ap.add_argument("--grid", action="store_true", help="threshold grid (tune only)")
@@ -157,7 +164,7 @@ def main():
     if a.decision_model:
         cfg["decision_model"] = {**cfg["decision_model"], **json.loads(a.decision_model)}
     model = CachedModel(cfg["decision_model"], EVALS / "cache.sqlite")
-    items = load(a.split, a.per_set)
+    items = load(a.split, a.per_set, sets=[x.strip() for x in a.sets.split(",")] if a.sets else None)
     scored = score(items, cfg, model)
 
     show(metrics(replay(scored, cfg, model_on=False)), f"[{a.split}] rules only · n={len(scored)}")
@@ -165,9 +172,9 @@ def main():
     if a.cats:
         categories(scored)
 
-    if a.split == "test":
+    if a.split != "tune":
         if a.misses or a.grid:
-            print("(miss texts and grid search are disabled on the test split: tune on 'tune' only)")
+            print(f"(miss texts and grid search are disabled on the {a.split} split: tune on 'tune' only)")
         return
     if a.grid:
         print("  medium  high   detect   FP     FPblk")
