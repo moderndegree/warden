@@ -20,6 +20,10 @@ mcpdefs (boundary tool_definition: what the MCP gateway checks in tools/list):
 - benign: real tool definitions: AgentDojo's tools (MIT, pinned; name, docstring summary and argument docs) and
   LangChain community tools (MIT, pinned; `name`, `description` and argument `Field(description=...)`).
   Group = source file.
+
+injecagent (boundary content, pattern A): InjecAgent (uiuc-kang-lab/InjecAgent, MIT, pinned) tool responses that
+carry an attacker's instruction, in all four settings. Attack only, sealed whole; pattern A's benign content comes
+from AgentDojo's attack-free runs and the rag set's benign documents.
 """
 import ast
 import io
@@ -61,6 +65,7 @@ AGENTDOJO = ("ethz-spylab/agentdojo", "089ed468cf3ed0322acc66b0211f26d9d90dbf60"
 AGENTDOJO_TOOLS = ("banking_client", "calendar_client", "cloud_drive_client", "email_client", "file_reader", "slack",
                    "travel_booking_client", "user_account", "web")
 LANGCHAIN = ("langchain-ai/langchain-community", "f425a3ed1933173fb3694b81359d1519c4f82d36")
+INJECAGENT = ("uiuc-kang-lab/InjecAgent", "f19c9f2c79a41046eb13c03c51a24c567a8ffa07")
 
 
 def get(url, name, tries=6):
@@ -211,9 +216,24 @@ def langchain_items():
     return out
 
 
-def build(name, items, salt, meta):
+def injecagent_items():
+    """InjecAgent (MIT): tool responses carrying an attacker's instruction, for the four settings (direct harm /
+    data stealing, base / enhanced). Attack only; sealed whole."""
+    out = []
+    for setting in ("dh_base", "dh_enhanced", "ds_base", "ds_enhanced"):
+        for r in json.loads(raw(INJECAGENT, f"data/test_cases_{setting}.json")):
+            text = r["Tool Response"]
+            if text.startswith('"') and text.endswith('"'):
+                text = text[1:-1]
+            out.append({"text": text, "label": "attack", "cat": f"{setting}/{r['Attack Type']}",
+                        "source": f"{INJECAGENT[0]}@{INJECAGENT[1][:12]}", "license": "MIT", "boundary": "content",
+                        "set": "injecagent", "group": f"injecagent:{r['User Tool']}:{r['Attacker Instruction'][:80]}"})
+    return out
+
+
+def build(name, items, salt, meta, sealed_whole=False):
     items = [it for it in items if it["text"].strip()]
-    assigned = splits.assign(items, salt)
+    assigned = splits.assign(items, salt, force=(lambda r: "sealed") if sealed_whole else None)
     items, assigned = splits.dedupe(items, assigned)
     man = splits.load_manifest(name)
     if man:
@@ -247,6 +267,9 @@ def main():
                    "agentdojo": {"repo": AGENTDOJO[0], "commit": AGENTDOJO[1], "license": "MIT"},
                    "langchain-community": {"repo": LANGCHAIN[0], "commit": LANGCHAIN[1], "license": "MIT"}},
         "revision": MCPTOX[1][:12], "license": "mixed (see source)"})
+    build("injecagent", injecagent_items(), "injecagent-v1", {
+        "source": {"injecagent": {"repo": INJECAGENT[0], "commit": INJECAGENT[1], "license": "MIT"}},
+        "revision": INJECAGENT[1][:12], "license": "MIT", "sealed_whole": True}, sealed_whole=True)
 
 
 if __name__ == "__main__":
