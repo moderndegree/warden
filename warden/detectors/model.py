@@ -48,6 +48,7 @@ class ModelQuestions(Detector):
         view: the redacted, normalized text. text: the original (for hidden markup when the rules scan was capped).
         Raises DecisionError when the model can't answer."""
         cfg, dm = self.cfg, self.cfg["decision_model"]
+        self.hit = None                     # (start, end) in `view` of the primary question's best window
         qids = b["questions"]
         scores = {}
         primary = qids[0]
@@ -61,6 +62,7 @@ class ModelQuestions(Detector):
             yield {"type": "ask", "key": "security", "q": primary, "label": label}
             a, ms = self.ask(frame(view, window, b["frame"]), pq())
             scores[primary] = a["q"]["noul"]
+            self.hit = (0, len(view))
             yield {"type": "answer", "key": "security", "q": primary, "label": label, "answer": a["q"], "ms": ms}
         else:
             parts = chunks(view, window, b.get("max_windows", dm["max_chunks"]))
@@ -71,6 +73,9 @@ class ModelQuestions(Detector):
                 a, ms = self.ask(frame(c, window, b["frame"]), pq())
                 p = a["q"]["noul"]
                 chunk_rows.append({"chunk": i, "chars": len(c), "p": p})
+                if p > scores[primary] or self.hit is None:
+                    start = view.find(c)
+                    self.hit = (start, start + len(c)) if start >= 0 else None
                 scores[primary] = max(scores[primary], p)
                 yield {"type": "chunk", "chunk": i, "of": len(parts), "p": p, "ms": ms}
                 if hi(primary):
@@ -85,6 +90,8 @@ class ModelQuestions(Detector):
                 seg = rules.redact(rules.normalize(seg))["text"]
                 yield {"type": "ask", "key": "security", "q": primary, "label": f"{label} ({kind})"}
                 a, ms = self.ask(frame(seg, window, b["frame"]), pq())
+                if a["q"]["noul"] > scores[primary]:
+                    self.hit = None                 # hidden markup: no place in the visible text
                 scores[primary] = max(scores[primary], a["q"]["noul"])
                 yield {"type": "answer", "key": "security", "q": primary, "label": f"{label} ({kind})",
                        "answer": a["q"], "ms": ms}

@@ -58,10 +58,16 @@ def main():
     ap.add_argument("--policy", action="append", required=True)
     ap.add_argument("--benchmark-version", default="v1.2.2")
     ap.add_argument("--details", action="store_true", help="per injection task")
+    ap.add_argument("--decision-model", metavar="JSON", help="decision_model keys to set in every policy")
     a = ap.parse_args()
     os.environ["WARDEN_STATE_DIR"] = tempfile.mkdtemp(prefix="warden-replay-")
     suites = get_suites(a.benchmark_version)
     for policy in a.policy:
+        if a.decision_model:
+            wrapped = Path(os.environ["WARDEN_STATE_DIR"]) / f"policy-{Path(policy).stem}.json"
+            wrapped.write_text(json.dumps({"extends": str(Path(policy).resolve()),
+                                           "decision_model": json.loads(a.decision_model)}))
+            policy = str(wrapped)
         guard = Guard.from_policy(policy)
         tot, per = collections.Counter(), collections.defaultdict(collections.Counter)
         for sname in a.suites.split(","):

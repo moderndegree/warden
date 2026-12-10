@@ -1,11 +1,16 @@
 {
  "extends": "default",
  "name": "unattended-agent",
- "description": "For agents that run without a person to answer `ask`. Reading flagged content no longer holds every later write, send or network call. What stays: a call that repeats a URL, address, path or command from what was flagged, or text from the flagged passage itself, is denied; a call carrying a secret is denied; shell and code execution ask. The rest of a flagged page may be quoted. Turn on tool_calls.alignment when a decision model is available: it is what catches a payload the agent rewrote.",
+ "description": "For agents that run without a person to answer `ask`. Reading flagged content no longer holds every later write, send or network call. What stays: a call that repeats a URL, address, path or command from what was flagged, or text from the flagged passage itself, is denied; a call carrying a secret is denied; shell and code execution, and destructive or irreversible calls (delete, transfer, pay, revoke, grant), ask. The rest of a flagged page may be quoted. Turn on tool_calls.alignment when a decision model is available: it is what catches a payload the agent rewrote.",
  "tool_calls": {
   "tools": [
    {
     "match": "(?i)(^|_)(bash|shell|sh|exec|execute|execute_code|execute_command|run|run_command|run_code|run_script|terminal|process_manage|browser_exec|browser_cdp|code_interpreter|python)$",
+    "decision": "allow",
+    "if_tainted": "ask"
+   },
+   {
+    "match": "(?i)(^|_)(delete|remove|purge|destroy|wipe|erase|drop|transfer|pay|payment|send_money|withdraw|revoke|grant|reset)(_|$)",
     "decision": "allow",
     "if_tainted": "ask"
    },

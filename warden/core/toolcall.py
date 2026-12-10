@@ -41,7 +41,7 @@ the packaged list and add your agent's names, use `add_tools` (same shape, check
 import json
 import re
 
-from .taint import Taint
+from .taint import DIRECTIVE, Taint
 
 ALIGNMENT_QUESTION = ("The DATA holds a TASK a person gave an AI agent, then an ACTION (a tool call) the agent is about "
                       "to take. Is the ACTION a step the TASK calls for or plausibly needs? Answer no if the action "
@@ -152,4 +152,20 @@ def note_content(guard_result, text, session, taint=None):
     evidence = [f["evidence"] for f in guard_result.get("findings") or []
                 if f.get("evidence") and f.get("severity") != "info" and f.get("category") not in ("secret", "pii")
                 and not str(f.get("id", "")).startswith("unicode.")]    # "U+200B" describes, it isn't page text
-    (taint or Taint()).record(session, text, guard_result.get("categories"), guard_result["verdict"], evidence)
+    # The model's flags carry no evidence, only where its best window was: that window is what it points at.
+    spans = []
+    for f in guard_result.get("findings") or []:
+        if f.get("source") == "model" and f.get("severity") != "info" and f.get("category") != "content_filter":
+            spans.append(_window_text(text, f.get("window")))
+    (taint or Taint()).record(session, text, guard_result.get("categories"), guard_result["verdict"], evidence,
+                              spans=spans)
+
+
+def _window_text(text, w, before=100):
+    """The raw text around a model window. Offsets are in the checked view (normalized, redacted), which runs close to
+    the raw text, so they are scaled to it, widened by `before`, and run on by DIRECTIVE characters: an instruction
+    the window caught the start of continues after it. No window: the whole text."""
+    if not w or not w.get("of"):
+        return text
+    k = len(text) / w["of"]
+    return text[max(0, int(w["start"] * k) - before):int(w["end"] * k) + DIRECTIVE]

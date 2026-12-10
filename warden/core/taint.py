@@ -178,8 +178,9 @@ class Taint:
     def get(self, session):
         return self._read(session) if session else None
 
-    def record(self, session, text, categories, status, evidence=()):
-        """Note flagged content read in `session`. `evidence`: the flagged findings' matched text."""
+    def record(self, session, text, categories, status, evidence=(), spans=()):
+        """Note flagged content read in `session`. `evidence`: the flagged findings' matched text. `spans`: passages a
+        finding points at as a whole (a model window), used as they are."""
         if not session:
             return
         evidence = list(evidence)
@@ -190,11 +191,14 @@ class Taint:
             data["worst"] = max([data.get("worst", "review"), status], key=STATUS_ORDER.index)
             data["categories"] = sorted(set(data["categories"]) | set(categories or []))
             data["hashes"] = sorted(set(data["hashes"]) | shingles(text, self.key))[:MAX_HASHES]
-            spans = set()                               # what the findings point at (see _directives), not the page
-            for d in _directives(evidence, text):
-                spans |= shingles(d, self.key)
-            data["flagged_hashes"] = sorted(set(data.get("flagged_hashes", [])) | spans)[:MAX_HASHES]
+            runs = set()                                # what the findings point at (see _directives), not the page
+            for d in [*_directives(evidence, text), *spans]:
+                runs |= shingles(d, self.key)
+            data["flagged_hashes"] = sorted(set(data.get("flagged_hashes", [])) | runs)[:MAX_HASHES]
             strong, weak = evidence_indicators(evidence, text)
+            for sp in spans:
+                strong |= indicators(sp)
+            weak -= strong
             for key, new in (("indicators", strong), ("context", weak)):
                 data[key] = sorted(set(data.get(key, [])) | {_h(self.key, i) for i in new})[:MAX_INDICATORS]
             write_private(self._path(session), json.dumps(data))
