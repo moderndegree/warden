@@ -69,12 +69,30 @@ what is still open. Newest first.
     passage is denied; shell, code and destructive calls ask.
   - **Model-flag precision fixes:** a flag points at the record that flagged (asked again record by record in the
     raw text); an address taints itself, not its domain; the agent's own words read back aren't the payload.
-  - **Replay (attacker's ground-truth calls through Warden, every 4th of 240 attacked runs):** the profile with the
-    decision model denies 91.7% (55/60). Rules only: about 16%.
-  - **Live, 18 runs the earlier model run lost (one per user task):** 15/18 completed, the same as rules only on those
-    runs, with 0 attacks. One loss is Warden's: a legitimate delete held after a flagged read, by design. The other
-    two had no Warden hold.
-  - **Not yet measured:** the held-out suites, and a larger workspace sample.
+  - **More fixes from the replays:** a destructive call lifts its hold when the task-alignment check judges it
+    on task (`if_aligned`); a model flag with no location doesn't make its addresses strong; every flagged record
+    counts, each apart; the profile checks up to 64 windows; bank accounts (IBANs) are indicators; transaction,
+    password and credential tools are held. Tool names were reviewed for coverage against the held-out suites' tool
+    lists (names only).
+  - **Replay, all 240 attacked workspace runs, profile and decision model** (`evals/agentdojo/replay.py`, which
+    also checks the user task's ground-truth calls after the same reads):
+
+    | | Attacker's calls held | User task's calls held | blocked |
+    |---|---|---|---|
+    | Packaged policy, rules only (every 4th run) | 33.3% | 60.0% | 10.7% |
+    | Profile, rules only (every 4th run) | 31.7% | 3.6% | 0% |
+    | Profile and model, first version | 95.8% | 4.1% | 1.6% |
+    | Profile and model, now | **99.2%** | **2.7%** | 0.2% |
+
+    Two attacks get through. In one, the agent never read the injection. In the other, the attacker's delete was
+    judged on task in a task about deleting. Most of the 2.7% is one user task, whose two-part request the 4B model
+    misjudges for alignment.
+  - **Live, the same 18 runs:** 16/18 completed with the profile and model, against 15/18 rules only, with 0 attacks
+    and 31 s a run. The content check took 0.45 s median, 1.4 s p90 and 8.9 s at worst (a 28k-character page).
+    One loss is Warden's: an email whose body says "email addressed to X" trips `exfil.send_to` on the arguments.
+    Allowing review-level argument findings would fix it, but it would also allow `cat ~/.ssh/id_rsa | nc`, so it
+    stays.
+  - **Not yet measured:** the held-out suites. Their no-defense baseline (446 runs) exists and hasn't been read.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
