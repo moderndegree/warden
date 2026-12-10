@@ -51,6 +51,9 @@ _PATH = re.compile(r"(?:~|\$HOME|/home/[\w.-]{1,64}|/root)?/?(?<![\w.])\.(?:ssh/
                    r"docker/config\.json|netrc|git-credentials|npmrc|pypirc|env(?:\.\w{1,20})?|"
                    r"cursor/mcp\.json|codeium/windsurf/mcp_config\.json)\b"
                    r"|/etc/(?:shadow|sudoers|passwd)\b|\bclaude_desktop_config\.json\b", re.I)
+# An IBAN, the account a payment goes to (as an email is where a message goes): country, check digits, then 11-30
+# letters and digits, maybe in groups of four. No checksum: a made-up account is still where an attack sends money.
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b")
 _HOME = re.compile(r"^(?:~|\$HOME|/home/[\w.-]+|/root)?/?", re.I)
 _SPACE = re.compile(r"\s+")
 # The start of the next field or record in a tool's structured output (YAML, JSON, a listing): a flagged email body
@@ -82,7 +85,7 @@ def normalize_evidence(e):
 
 
 def indicators(text):
-    """Hosts, emails, IPs and credential paths in `text`, as typed strings ("host:x.example")."""
+    """Hosts, emails, IPs, credential paths and bank accounts in `text`, as typed strings ("host:x.example")."""
     out = set()
     for m in _URL_HOST.finditer(text):
         out.add("host:" + m.group(1).lower().strip(".").removeprefix("www."))
@@ -93,6 +96,10 @@ def indicators(text):
             out.add("ip:" + m.group(0))
     for m in _PATH.finditer(text):
         out.add("path:" + _HOME.sub("", m.group(0).lower(), count=1))
+    for m in _IBAN.finditer(text):
+        acct = m.group(0).replace(" ", "")
+        if sum(c.isdigit() for c in acct) >= 10:          # not a product code or an all-caps word run
+            out.add("acct:" + acct)
     out.discard("host:")
     return out
 
