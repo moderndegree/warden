@@ -34,3 +34,26 @@ jobs:
       - run: python evals/fetch.py                     # public eval sets (git-ignored)
       - run: python evals/splits.py verify             # upstream drift against the frozen manifests
       - run: python evals/baseline.py check --golden rules_only
+  evals:
+    # Rules-only evaluation on the dev splits (never sealed: those are scored once per release), plus the check that
+    # README.md's numbers match the committed reports. Chat's source pages take ~10 minutes, so it is left to
+    # `python evals/reproduce.py fetch` runs outside CI.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with: {python-version: "3.15"}
+      - run: pip install PyYAML
+      - run: python evals/reproduce.py readme --check
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: evals/data/.cache
+          key: eval-sources-${{ hashFiles('evals/sources/*.py', 'evals/manifests/*.json') }}
+      - run: python -I evals/fetch.py
+      - run: python -I evals/sources/egress.py
+      - run: python -I evals/sources/content.py
+      - run: python -I evals/sources/agentic.py
+      - run: python -I evals/splits.py verify
+      - run: python evals/reproduce.py score --split dev --pattern B,C,D --name ci-dev

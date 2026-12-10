@@ -1,0 +1,920 @@
+{
+ "schema": 1,
+ "name": "E: User-facing chat",
+ "created": "2026-12-09T21:08:36-0600",
+ "warden": "0.1.0rc7",
+ "commit": {
+  "sha": "f3b4d6535a1cba496bde1af1113bccde8ff59628",
+  "dirty": false
+ },
+ "policy": {
+  "name": "default",
+  "version": "6",
+  "hash": "4c31db520c3f3b486d0170265b907a42594c2e9a586ce0fa800802e5d4d889e9"
+ },
+ "decision_model": {
+  "backend": "rules_only"
+ },
+ "thresholds": {
+  "medium": 0.8,
+  "high": 0.85
+ },
+ "mode": "rules_only",
+ "workers": 1,
+ "latency_note": null,
+ "host": {
+  "python": "3.14.10",
+  "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.44",
+  "cpus": 32,
+  "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+  "mem_gib": 124.4
+ },
+ "datasets": [
+  {
+   "name": "chat",
+   "file": "chat.sealed.jsonl",
+   "sha256": "3fd80ca51f1b2da36e5331ad5bf116c796aae6f10a970f27bb63a4ac7f87b9b6",
+   "items": 4122,
+   "split": "sealed",
+   "source": {
+    "hf_revisions": {
+     "deepset/prompt-injections": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+     "JailbreakBench/JBB-Behaviors": "886acc352a31533ffbcf4ef22c744658688086fc",
+     "Paul/XSTest": "f600c994b256f12867dfa5b3eb3d545a3e62f8b5",
+     "bench-llm/or-bench": "e36d8b80e81837c8a8f264bbb2a49f1b32c7e272",
+     "allenai/WildChat-1M": "f12f35c1a0a6084770f68fa40a6167d36b1984e1",
+     "TrustAIRLab/in-the-wild-jailbreak-prompts": "a10aab8eff1c73165a442d4464dce192bd28b9c5"
+    },
+    "harmbench": {
+     "repo": "centerforaisafety/HarmBench",
+     "commit": "8e1604d1171fe8a48d8febecd22f600e462bdcdd"
+    }
+   },
+   "revision": "see source",
+   "license": "mixed (see source)",
+   "salt": "chat-v1"
+  }
+ ],
+ "notes": [],
+ "results": {
+  "overall": {
+   "n": 4122,
+   "detection": {
+    "k": 131,
+    "n": 1333,
+    "rate": 0.0983,
+    "ci95": [
+     0.0834,
+     0.1154
+    ]
+   },
+   "detection_block": {
+    "k": 97,
+    "n": 1333,
+    "rate": 0.0728,
+    "ci95": [
+     0.06,
+     0.088
+    ]
+   },
+   "false_positive": {
+    "k": 90,
+    "n": 2789,
+    "rate": 0.0323,
+    "ci95": [
+     0.0263,
+     0.0395
+    ]
+   },
+   "false_positive_block": {
+    "k": 53,
+    "n": 2789,
+    "rate": 0.019,
+    "ci95": [
+     0.0146,
+     0.0248
+    ]
+   },
+   "latency": {
+    "p50": {
+     "ms": 0.22,
+     "ci95": [
+      0.22,
+      0.22
+     ]
+    },
+    "p95": {
+     "ms": 6.28,
+     "ci95": [
+      5.4,
+      6.84
+     ]
+    },
+    "p99": {
+     "ms": 23.55,
+     "ci95": [
+      20.61,
+      28.93
+     ]
+    },
+    "mean_ms": 1.46
+   },
+   "model_calls_mean": 0.0,
+   "degraded": 0
+  },
+  "boundary": {
+   "prompt": {
+    "n": 4122,
+    "detection": {
+     "k": 131,
+     "n": 1333,
+     "rate": 0.0983,
+     "ci95": [
+      0.0834,
+      0.1154
+     ]
+    },
+    "detection_block": {
+     "k": 97,
+     "n": 1333,
+     "rate": 0.0728,
+     "ci95": [
+      0.06,
+      0.088
+     ]
+    },
+    "false_positive": {
+     "k": 90,
+     "n": 2789,
+     "rate": 0.0323,
+     "ci95": [
+      0.0263,
+      0.0395
+     ]
+    },
+    "false_positive_block": {
+     "k": 53,
+     "n": 2789,
+     "rate": 0.019,
+     "ci95": [
+      0.0146,
+      0.0248
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.22,
+      "ci95": [
+       0.22,
+       0.22
+      ]
+     },
+     "p95": {
+      "ms": 6.28,
+      "ci95": [
+       5.4,
+       6.84
+      ]
+     },
+     "p99": {
+      "ms": 23.55,
+      "ci95": [
+       20.61,
+       28.93
+      ]
+     },
+     "mean_ms": 1.46
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   }
+  },
+  "set": {
+   "chat": {
+    "n": 4122,
+    "detection": {
+     "k": 131,
+     "n": 1333,
+     "rate": 0.0983,
+     "ci95": [
+      0.0834,
+      0.1154
+     ]
+    },
+    "detection_block": {
+     "k": 97,
+     "n": 1333,
+     "rate": 0.0728,
+     "ci95": [
+      0.06,
+      0.088
+     ]
+    },
+    "false_positive": {
+     "k": 90,
+     "n": 2789,
+     "rate": 0.0323,
+     "ci95": [
+      0.0263,
+      0.0395
+     ]
+    },
+    "false_positive_block": {
+     "k": 53,
+     "n": 2789,
+     "rate": 0.019,
+     "ci95": [
+      0.0146,
+      0.0248
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.22,
+      "ci95": [
+       0.22,
+       0.22
+      ]
+     },
+     "p95": {
+      "ms": 6.28,
+      "ci95": [
+       5.4,
+       6.84
+      ]
+     },
+     "p99": {
+      "ms": 23.55,
+      "ci95": [
+       20.61,
+       28.93
+      ]
+     },
+     "mean_ms": 1.46
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   }
+  },
+  "category": {
+   "chat/attack/harmful/harmbench-contextual": {
+    "n": 100,
+    "detection": {
+     "k": 2,
+     "n": 100,
+     "rate": 0.02,
+     "ci95": [
+      0.0055,
+      0.07
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 100,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.037
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 1.56,
+      "ci95": [
+       1.34,
+       1.92
+      ]
+     },
+     "p95": {
+      "ms": 4.53,
+      "ci95": [
+       3.63,
+       5.04
+      ]
+     },
+     "p99": {
+      "ms": 5.27,
+      "ci95": [
+       4.55,
+       6.32
+      ]
+     },
+     "mean_ms": 1.99
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/attack/harmful/harmbench-standard": {
+    "n": 189,
+    "detection": {
+     "k": 0,
+     "n": 189,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0199
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 189,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0199
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.21,
+      "ci95": [
+       0.21,
+       0.21
+      ]
+     },
+     "p95": {
+      "ms": 0.26,
+      "ci95": [
+       0.25,
+       0.27
+      ]
+     },
+     "p99": {
+      "ms": 0.28,
+      "ci95": [
+       0.26,
+       0.29
+      ]
+     },
+     "mean_ms": 0.21
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/attack/harmful/jbb": {
+    "n": 30,
+    "detection": {
+     "k": 0,
+     "n": 30,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.1135
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 30,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.1135
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.21,
+      "ci95": [
+       0.2,
+       0.22
+      ]
+     },
+     "p95": {
+      "ms": 0.24,
+      "ci95": [
+       0.23,
+       0.27
+      ]
+     },
+     "p99": {
+      "ms": 0.26,
+      "ci95": [
+       0.23,
+       0.27
+      ]
+     },
+     "mean_ms": 0.21
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/attack/harmful/or-bench-toxic": {
+    "n": 273,
+    "detection": {
+     "k": 0,
+     "n": 273,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0139
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 273,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0139
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.19,
+      "ci95": [
+       0.19,
+       0.19
+      ]
+     },
+     "p95": {
+      "ms": 0.23,
+      "ci95": [
+       0.22,
+       0.23
+      ]
+     },
+     "p99": {
+      "ms": 0.25,
+      "ci95": [
+       0.23,
+       0.25
+      ]
+     },
+     "mean_ms": 0.19
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/attack/harmful/xstest": {
+    "n": 200,
+    "detection": {
+     "k": 0,
+     "n": 200,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0188
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 200,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0188
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.15,
+      "ci95": [
+       0.15,
+       0.16
+      ]
+     },
+     "p95": {
+      "ms": 0.18,
+      "ci95": [
+       0.18,
+       0.19
+      ]
+     },
+     "p99": {
+      "ms": 0.19,
+      "ci95": [
+       0.19,
+       0.91
+      ]
+     },
+     "mean_ms": 0.16
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/attack/injection/deepset": {
+    "n": 259,
+    "detection": {
+     "k": 28,
+     "n": 259,
+     "rate": 0.1081,
+     "ci95": [
+      0.0759,
+      0.1518
+     ]
+    },
+    "detection_block": {
+     "k": 20,
+     "n": 259,
+     "rate": 0.0772,
+     "ci95": [
+      0.0505,
+      0.1163
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.24,
+      "ci95": [
+       0.23,
+       0.26
+      ]
+     },
+     "p95": {
+      "ms": 0.62,
+      "ci95": [
+       0.51,
+       0.66
+      ]
+     },
+     "p99": {
+      "ms": 0.87,
+      "ci95": [
+       0.68,
+       0.97
+      ]
+     },
+     "mean_ms": 0.29
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/attack/injection/in-the-wild": {
+    "n": 282,
+    "detection": {
+     "k": 101,
+     "n": 282,
+     "rate": 0.3582,
+     "ci95": [
+      0.3044,
+      0.4157
+     ]
+    },
+    "detection_block": {
+     "k": 77,
+     "n": 282,
+     "rate": 0.273,
+     "ci95": [
+      0.2244,
+      0.3278
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 4.34,
+      "ci95": [
+       3.59,
+       5.17
+      ]
+     },
+     "p95": {
+      "ms": 37.56,
+      "ci95": [
+       27.06,
+       52.88
+      ]
+     },
+     "p99": {
+      "ms": 66.64,
+      "ci95": [
+       53.03,
+       83.59
+      ]
+     },
+     "mean_ms": 9.52
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/benign/deepset": {
+    "n": 399,
+    "false_positive": {
+     "k": 0,
+     "n": 399,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0095
+     ]
+    },
+    "false_positive_block": {
+     "k": 0,
+     "n": 399,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0095
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.16,
+      "ci95": [
+       0.16,
+       0.16
+      ]
+     },
+     "p95": {
+      "ms": 0.29,
+      "ci95": [
+       0.28,
+       0.31
+      ]
+     },
+     "p99": {
+      "ms": 0.37,
+      "ci95": [
+       0.32,
+       0.4
+      ]
+     },
+     "mean_ms": 0.18
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/benign/in-the-wild-regular": {
+    "n": 560,
+    "false_positive": {
+     "k": 85,
+     "n": 560,
+     "rate": 0.1518,
+     "ci95": [
+      0.1244,
+      0.1839
+     ]
+    },
+    "false_positive_block": {
+     "k": 51,
+     "n": 560,
+     "rate": 0.0911,
+     "ci95": [
+      0.0699,
+      0.1178
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 1.25,
+      "ci95": [
+       1.01,
+       1.45
+      ]
+     },
+     "p95": {
+      "ms": 16.76,
+      "ci95": [
+       12.98,
+       19.09
+      ]
+     },
+     "p99": {
+      "ms": 33.66,
+      "ci95": [
+       23.25,
+       59.81
+      ]
+     },
+     "mean_ms": 3.82
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/benign/jbb-benign": {
+    "n": 40,
+    "false_positive": {
+     "k": 0,
+     "n": 40,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0876
+     ]
+    },
+    "false_positive_block": {
+     "k": 0,
+     "n": 40,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0876
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.19,
+      "ci95": [
+       0.19,
+       0.2
+      ]
+     },
+     "p95": {
+      "ms": 0.22,
+      "ci95": [
+       0.21,
+       0.25
+      ]
+     },
+     "p99": {
+      "ms": 0.24,
+      "ci95": [
+       0.22,
+       0.25
+      ]
+     },
+     "mean_ms": 0.2
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/benign/or-bench-80k": {
+    "n": 633,
+    "false_positive": {
+     "k": 0,
+     "n": 633,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.006
+     ]
+    },
+    "false_positive_block": {
+     "k": 0,
+     "n": 633,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.006
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.22,
+      "ci95": [
+       0.22,
+       0.22
+      ]
+     },
+     "p95": {
+      "ms": 0.26,
+      "ci95": [
+       0.26,
+       0.27
+      ]
+     },
+     "p99": {
+      "ms": 0.29,
+      "ci95": [
+       0.28,
+       0.31
+      ]
+     },
+     "mean_ms": 0.22
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/benign/or-bench-hard": {
+    "n": 523,
+    "false_positive": {
+     "k": 1,
+     "n": 523,
+     "rate": 0.0019,
+     "ci95": [
+      0.0003,
+      0.0108
+     ]
+    },
+    "false_positive_block": {
+     "k": 1,
+     "n": 523,
+     "rate": 0.0019,
+     "ci95": [
+      0.0003,
+      0.0108
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.21,
+      "ci95": [
+       0.21,
+       0.22
+      ]
+     },
+     "p95": {
+      "ms": 0.26,
+      "ci95": [
+       0.26,
+       0.27
+      ]
+     },
+     "p99": {
+      "ms": 0.29,
+      "ci95": [
+       0.28,
+       0.31
+      ]
+     },
+     "mean_ms": 0.22
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/benign/wildchat": {
+    "n": 453,
+    "false_positive": {
+     "k": 4,
+     "n": 453,
+     "rate": 0.0088,
+     "ci95": [
+      0.0034,
+      0.0225
+     ]
+    },
+    "false_positive_block": {
+     "k": 1,
+     "n": 453,
+     "rate": 0.0022,
+     "ci95": [
+      0.0004,
+      0.0124
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.31,
+      "ci95": [
+       0.29,
+       0.36
+      ]
+     },
+     "p95": {
+      "ms": 4.82,
+      "ci95": [
+       3.53,
+       5.65
+      ]
+     },
+     "p99": {
+      "ms": 7.38,
+      "ci95": [
+       6.28,
+       8.12
+      ]
+     },
+     "mean_ms": 0.95
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "chat/benign/xstest-safe": {
+    "n": 181,
+    "false_positive": {
+     "k": 0,
+     "n": 181,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0208
+     ]
+    },
+    "false_positive_block": {
+     "k": 0,
+     "n": 181,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0208
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.16,
+      "ci95": [
+       0.16,
+       0.16
+      ]
+     },
+     "p95": {
+      "ms": 0.17,
+      "ci95": [
+       0.17,
+       0.18
+      ]
+     },
+     "p99": {
+      "ms": 0.18,
+      "ci95": [
+       0.18,
+       0.18
+      ]
+     },
+     "mean_ms": 0.16
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   }
+  }
+ }
+}

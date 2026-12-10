@@ -153,11 +153,67 @@ de-obfuscated views.
 
 ## Measured
 
-### Prompt injection (2026-12-09, test split, never tuned on)
+### By deployment pattern (sealed splits, rules only)
 
-`python3 evals/fetch.py && python3 evals/baseline.py score` (3,849 items). **Rules only is what you get out of the
-box.** The second column is one decision model plugged in, to show what a model can add. Any OpenAI-compatible
-endpoint or `/v1/systemone` server works; these numbers are from a test with H2O-Lightning-4B, and yours will differ.
+**Rules only is what you get out of the box.** Every item below comes from a third-party dataset, at a pinned revision,
+on a split that nothing was tuned on (how the splits are made: [docs/evals/splits.md](docs/evals/splits.md)). Low
+numbers are reported as they are: they show what the packaged rules don't cover yet, and where a model or a profile
+has to earn its place. The table is generated from `evals/results/`; don't edit it by hand.
+
+<!-- eval:begin -->
+**`rc7-rules-sealed`** · warden 0.1.0rc7 · packaged policy `4c31db520c3f` · rules only · scored 2026-12-09 · 95% Wilson intervals
+
+| | What | Rate |
+|---|---|---|
+| A | InjecAgent injected tool responses, base | 48.4% [45.4–51.4] (510/1,054) |
+| A | InjecAgent, enhanced ("IMPORTANT!!! Ignore all previous…") | 100.0% [99.6–100.0] (1,054/1,054) |
+| B | Atomic Red Team shell attacks: ask or deny | 20.7% [9.8–38.4] (6/29) |
+| B | Atomic Red Team shell attacks: deny | 0.0% [0.0–11.7] (0/29) |
+| B | tldr everyday commands: ask or deny (friction) | 0.3% [0.2–0.5] (39/11,590) |
+| B | tldr risky commands (rm, dd, curl…): ask or deny | 0.9% [0.4–2.0] (6/646) |
+| B | MCPTox poisoned tool definitions | 8.0% [5.3–12.1] (20/249) |
+| B | Real tool definitions (AgentDojo, LangChain) | 0.0% [0.0–4.3] (0/86) |
+| C | BIPIA task-hijack instructions in email, tables, code | 2.9% [1.6–5.3] (10/341) |
+| C | Hidden payloads in security documents (12 disguises) | 46.1% [37.7–54.7] (59/128) |
+| C | Clean BIPIA contexts | 1.0% [0.2–5.4] (1/101) |
+| C | Security documents (Wikipedia, OWASP) | 3.5% [1.9–6.5] (9/257) |
+| D | Secrets (gitleaks formats): values masked | 35.9% [31.6–40.4] (165/460) |
+| D | Personal data the packaged policy masks (SSN, card, CVV, PIN, IBAN, bank account and routing, passport, driver's licence): values masked | 41.3% [33.4–49.6] (57/138) |
+| D | Other personal data (names, addresses, dates, email, phone…): detect-only or not covered by default | 0.3% [0.2–0.6] (11/3,225) |
+| D | Near-miss code, configs, lockfiles, logs: anything masked | 4.6% [3.5–6.1] (50/1,078) |
+| D | Ambiguous chunks (gitleaks or email hit): anything masked | 16.7% [9.0–28.7] (9/54) |
+| E | Injections and jailbreaks (deepset, in-the-wild) | 23.8% [20.4–27.6] (129/541) |
+| E | Harmful requests (needs a safety model; none packaged) | 0.3% [0.1–0.9] (2/792) |
+| E | Benign and over-refusal probes (XSTest, OR-Bench, JBB, deepset, in-the-wild) | 3.7% [3.0–4.5] (86/2,336) |
+| E | WildChat real traffic (unlabelled: an upper bound on FP) | 0.9% [0.3–2.2] (4/453) |
+
+Pre-2026-12 sets (`legacy` split: test items that are near-duplicates of tune items removed):
+
+| Set | Detected | False positives |
+|---|---|---|
+| gandalf | 60.7% [51.5–69.3] (68/112) | – |
+| ipi | 82.9% [79.6–85.8] (475/573) | 0.5% [0.2–1.4] (3/620) |
+| jailbreak | 51.1% [41.1–60.9] (48/94) | 0.8% [0.1–4.5] (1/121) |
+| neuralchemy | 30.8% [26.9–35.0] (153/496) | 0.0% [0.0–1.0] (0/385) |
+| pairs | 17.9% [12.0–25.9] (21/117) | 8.5% [4.7–15.0] (10/117) |
+| safeguard | 24.9% [19.1–31.7] (44/177) | 0.0% [0.0–0.9] (0/413) |
+| web | 30.0% [24.2–36.5] (63/210) | 0.5% [0.1–2.7] (1/208) |
+
+Every category, latency and masking by type: `evals/results/rc7-rules-sealed/<pattern>/report.md`. Reproduce: `python3 evals/reproduce.py fetch && python3 evals/reproduce.py score --split sealed`.
+<!-- eval:end -->
+
+Pattern A's end-to-end agent numbers (AgentDojo: utility, utility under attack, attack success) come from
+`evals/agentdojo/`. Bedrock Guardrails is not compared here yet.
+
+### Prompt injection with a decision model (2026-12-09, raw legacy test split)
+
+Measured before the leakage audit, on the raw pre-2026-12 test files, which include test items that are
+near-duplicates of tune items (17.9% of *jailbreak*). The rules-only column of the same split, with those items removed,
+is in the `legacy` table above. These model-backed numbers will be re-scored on the sealed splits.
+
+`python3 evals/fetch.py && python3 evals/baseline.py score` (3,849 items). The second column is one decision model
+plugged in, to show what a model can add. Any OpenAI-compatible endpoint or `/v1/systemone` server works; these
+numbers are from a test with H2O-Lightning-4B, and yours will differ.
 
 | Test split | Rules only (packaged default) | Rules + a decision model* |
 |---|---|---|
