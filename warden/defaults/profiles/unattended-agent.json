@@ -1,7 +1,7 @@
 {
  "extends": "default",
  "name": "unattended-agent",
- "description": "For agents that run without a person to answer `ask`. Reading flagged content no longer holds every later write, send or network call; what stays: a call that repeats a URL, address, path or text from the flagged content is denied, a call carrying a secret is denied, and shell or code execution asks. Turn on tool_calls.alignment when a decision model is available: it is what catches a payload the agent rewrote.",
+ "description": "For agents that run without a person to answer `ask`. Reading flagged content no longer holds every later write, send or network call. What stays: a call that repeats a URL, address, path or command from what was flagged, or text from the flagged passage itself, is denied; a call carrying a secret is denied; shell and code execution ask. The rest of a flagged page may be quoted. Turn on tool_calls.alignment when a decision model is available: it is what catches a payload the agent rewrote.",
  "tool_calls": {
   "tools": [
    {
@@ -27,6 +27,7 @@
    }
   ],
   "default_if_tainted": "allow",
-  "weak_match": "allow"
+  "weak_match": "allow",
+  "overlap_scope": "flagged"
  }
 }

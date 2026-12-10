@@ -190,17 +190,22 @@ class Taint:
             data["worst"] = max([data.get("worst", "review"), status], key=STATUS_ORDER.index)
             data["categories"] = sorted(set(data["categories"]) | set(categories or []))
             data["hashes"] = sorted(set(data["hashes"]) | shingles(text, self.key))[:MAX_HASHES]
+            spans = set()                               # what the findings point at (see _directives), not the page
+            for d in _directives(evidence, text):
+                spans |= shingles(d, self.key)
+            data["flagged_hashes"] = sorted(set(data.get("flagged_hashes", [])) | spans)[:MAX_HASHES]
             strong, weak = evidence_indicators(evidence, text)
             for key, new in (("indicators", strong), ("context", weak)):
                 data[key] = sorted(set(data.get(key, [])) | {_h(self.key, i) for i in new})[:MAX_INDICATORS]
             write_private(self._path(session), json.dumps(data))
 
-    def overlap(self, session, text):
-        """How many of `text`'s shingles came from flagged content in this session."""
+    def overlap(self, session, text, scope="page"):
+        """How many of `text`'s shingles came from flagged content in this session: anywhere on a flagged page
+        (`page`), or only from what its findings point at (`flagged`)."""
         data = self.get(session)
         if not data:
             return 0
-        return len(shingles(text, self.key) & set(data["hashes"]))
+        return len(shingles(text, self.key) & set(data.get("flagged_hashes" if scope == "flagged" else "hashes", [])))
 
     def matches(self, session, text, evidence=()):
         """Whether a tool call (its argument text, its own findings' evidence) shares an indicator with the session's
