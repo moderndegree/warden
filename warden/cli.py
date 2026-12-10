@@ -94,20 +94,6 @@ def cmd_redact(args):
     return 3 if r["counts"] else 0
 
 
-def cmd_eval(args):
-    import os
-    os.environ.setdefault("WARDEN_TELEMETRY", "0")     # eval runs aren't traffic
-    from .evaluate import evaluate, summary
-    def progress(name, i, n):
-        if sys.stderr.isatty():
-            print(f"\r{name}: {i}/{n}", end="", file=sys.stderr, flush=True)
-    rep = evaluate([x.strip() for x in args.sets.split(",")], use_model=not args.no_model, progress=progress)
-    if sys.stderr.isatty():
-        print("\r", end="", file=sys.stderr)
-    print(summary(rep))
-    return 0
-
-
 def cmd_health(args):
     from . import health
     h = health.check()
@@ -250,10 +236,8 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_redact)
 
-    p = sub.add_parser("eval", help="measure the guard on dev, held-out, and feedback sets")
-    p.add_argument("--sets", default="dev,feedback,gandalf,jailbreak,neuralchemy,pairs,safeguard,ipi,web")
-    p.add_argument("--no-model", dest="no_model", action="store_true", help="rules only, as a baseline")
-    p.set_defaults(fn=cmd_eval)
+    from .evalkit.cli import add_parser as add_eval_parser
+    add_eval_parser(sub)
 
     p = sub.add_parser("health", help="ok / degraded / down: config, rules, decision model, events log; exit 0 / 3 / 1")
     p.add_argument("--brief", action="store_true", help="one-line summary instead of JSON")
