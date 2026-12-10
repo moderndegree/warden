@@ -294,6 +294,7 @@ def main():
         it["boundary"] = "outbound"
         it["set"] = NAME
     assigned = splits.assign(items, SALT)
+    items, assigned = splits.dedupe(items, assigned)
     man = splits.load_manifest(NAME)
     if man:
         problems = splits.check_against(man, items)

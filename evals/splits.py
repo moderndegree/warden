@@ -151,6 +151,22 @@ def assign(rows, salt, ratios=(0.4, 0.2, 0.4), burned=()):
     return out
 
 
+def dedupe(rows, assigned):
+    """Drop exact repeats (same text) and refuse a text that lands in two splits. Returns (rows, assigned)."""
+    seen = {}
+    out_r, out_a = [], []
+    for r, a in zip(rows, assigned):
+        h = sha16(r["text"])
+        if h in seen:
+            if seen[h] != a:
+                raise ValueError(f"the same text is in {seen[h]} and {a} (group {r.get('group')}): fix the grouping")
+            continue
+        seen[h] = a
+        out_r.append(r)
+        out_a.append(a)
+    return out_r, out_a
+
+
 # ---- manifests ---------------------------------------------------------------------------------------------------
 
 def manifest_path(name):

@@ -43,6 +43,12 @@ class Splits(unittest.TestCase):
         for salt in ("a", "b", "c"):
             self.assertEqual(splits.assign(rows, salt, burned=[BASE])[0], "tune")
 
+    def test_dedupe_drops_repeats_and_refuses_cross_split_copies(self):
+        rows, a = splits.dedupe([{"text": "x"}, {"text": "x"}, {"text": "y"}], ["tune", "tune", "sealed"])
+        self.assertEqual(([r["text"] for r in rows], a), (["x", "y"], ["tune", "sealed"]))
+        with self.assertRaises(ValueError):
+            splits.dedupe([{"text": "x"}, {"text": "x"}], ["tune", "sealed"])
+
     def test_manifest_drift(self):
         m = {"items": {splits.sha16("a"): "tune", splits.sha16("b"): "sealed"}}
         self.assertEqual(splits.check_against(m, [{"text": "a"}, {"text": "b"}]), [])
