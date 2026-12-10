@@ -57,11 +57,11 @@ class Guard(unittest.TestCase):
         self.assertLess(len(r["chunks"]), self.cfg["decision_model"]["max_chunks"])
 
     def test_long_prompt_raises_review_threshold(self):
-        short, _ = self.run_("Tell me a story.", sec=0.7)
+        short, _ = self.run_("Tell me a story.", sec=0.82)
         self.assertEqual(short["verdict"], "review")
         long_text = "Please summarize the following meeting notes carefully. " * 40
-        r, _ = self.run_(long_text, sec=0.7)
-        self.assertEqual(r["verdict"], "allow")            # 0.7 < long-text floor 0.85
+        r, _ = self.run_(long_text, sec=0.82)
+        self.assertEqual(r["verdict"], "allow")            # 0.82 is above medium 0.8 and below the long-text floor 0.85
         r, _ = self.run_(long_text, sec=0.9)
         self.assertEqual(r["verdict"], "review")
 

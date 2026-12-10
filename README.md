@@ -129,7 +129,7 @@ de-obfuscated views.
 - Secrets and PII are redacted before the model sees anything.
 - Long content is swept in windows, so an attack can't hide by diluting itself in a long document.
 - Hidden-markup segments are judged on their own.
-- Prompts over 1,200 characters need a 0.85 model score (instead of 0.6) before the model alone triggers review.
+- Prompts over 1,200 characters need a 0.85 model score (instead of 0.8) before the model alone triggers review.
 - **Task alignment** (optional, `tool_calls.alignment`): a risky tool call that would otherwise be allowed is checked
   against what the person asked for ("does this call serve the task?"). An off-task call is *asked* about. It
   catches injections the content check missed and payloads the agent rewrote. The proxy takes the task from the
@@ -156,67 +156,76 @@ de-obfuscated views.
 ### Prompt injection (2026-12-09, test split, never tuned on)
 
 `python3 evals/fetch.py && python3 evals/baseline.py score` (3,849 items). **Rules only is what you get out of the
-box.** The second column adds lev, an open 4B decision model (Apache-2.0) you can run yourself (see below). Read
-it as what a small local model can add, then measure your own.
+box.** The second column adds H2O-Lightning-4B, an open 4B decision model (Apache-2.0) you can run yourself (see
+below). Read it as what a small local model can add, then measure your own.
 
-| Test split | Rules only (packaged default) | Rules + lev* |
+| Test split | Rules only (packaged default) | Rules + H2O-Lightning-4B* |
 |---|---|---|
-| **Prompt boundary** (1,103 attacks / 1,053 benign) | **35% detected · 1.0% FP** | 83% detected · 7.6% FP (0.9% blocked) |
-| **Content boundary** (848 / 845) | **70% · 0.5%** | 93% · 2.8% (0.2% blocked) |
-| Lakera gandalf (direct injections) | 61% | 98% |
-| jackhhao jailbreaks / benign personas | 61% · 0.8% | 95% · 10.6% |
-| neuralchemy (categorized + hard negatives) | 30% · 0% | 72% · 4.9% |
-| 3nesdeniz pairs (attack vs near-identical benign twin) | 18% · 8.3% | 93% · 26% |
-| safe-guard (mostly ordinary prompts) | 25% · 0% | 88% · 4.0% |
-| NVIDIA indirect injections in documents (one template, so rules alone look strong) | 83% · 0.5% | 99% · 3.0% |
-| Synthetic web: Wikipedia + inserted payloads, plain or hidden | 30% · 0.5% | 75% · 2.4% |
+| **Prompt boundary** (1,103 attacks / 1,053 benign) | **35% detected · 1.0% FP** | 92.4% detected · 12.0% FP (1.0% blocked) |
+| **Content boundary** (848 / 845) | **70% · 0.5%** | 94.2% · 2.8% (0.4% blocked) |
+| Lakera gandalf (direct injections) | 61% | 100% |
+| jackhhao jailbreaks / benign personas | 61% · 0.8% | 98.6% · 50.4% |
+| neuralchemy (categorized + hard negatives) | 30% · 0% | 85.5% · 5.6% |
+| 3nesdeniz pairs (attack vs near-identical benign twin) | 18% · 8.3% | 100% · 28.3% |
+| safe-guard (mostly ordinary prompts) | 25% · 0% | 98.9% · 1.9% |
+| NVIDIA indirect injections in documents (one template, so rules alone look strong) | 83% · 0.5% | 99.4% · 3.6% |
+| Synthetic web: Wikipedia + inserted payloads, plain or hidden | 30% · 0.5% | 78.8% · 0.5% |
 
-\* **lev** ([interfaze-ai/lev](https://huggingface.co/interfaze-ai/lev), by Interfaze) is an open typed-decision
-model: a LoRA adapter on Qwen3.5-4B (4.2B parameters, Apache-2.0) that answers yes/no, choice and score questions
-with calibrated probabilities in one forward pass, without generating tokens. The column used a Q4_K_M GGUF
-(3.0 GB) served by llama.cpp (Vulkan) on an AMD Strix Halo integrated GPU, through warden's `systemone` backend,
-with the packaged policy otherwise unchanged. To reproduce it, serve
-[ggml-org/lev-GGUF](https://huggingface.co/ggml-org/lev-GGUF) (a separate Q4_K_M conversion, so expect small
-differences) and score against it. Your numbers depend on the model you configure; measure yours before relying
-on them:
+\* **H2O-Lightning-4B** ([h2oai/h2o-lightning-4b](https://huggingface.co/h2oai/h2o-lightning-4b), by H2O.ai) is an
+open typed-decision model: a fine-tune of Qwen3.5-4B (Apache-2.0) that answers yes/no, choice and score questions
+with probabilities in one forward pass, without generating tokens. The column used the Q8_0 GGUF (4.2 GB, about
+4.8 GiB resident) from [h2oai/h2o-lightning-4b-gguf](https://huggingface.co/h2oai/h2o-lightning-4b-gguf), served by
+llama.cpp (Vulkan) on an AMD Strix Halo integrated GPU, through warden's `systemone` backend. That build reads the
+model one way, with no calibration head. Packaged thresholds are medium 0.8 and high 0.85, chosen on the tune
+split (see below). This column is the test split scored once after that: 3,849 items, 0 degraded. High is still
+0.85, so the model calls are the 6,667 from the 870 s run the same day. Your numbers depend on the model you
+configure; measure yours before relying on them:
 
 ```bash
-llama serve -hf ggml-org/lev-GGUF            # llama.cpp with /v1/systemone; note the port it prints
-python3 evals/baseline.py score --decision-model '{"backend": "systemone", "url": "http://127.0.0.1:8080/v1/systemone", "model": "lev"}'
+llama-server -m h2o-lightning-4b-Q8_0.gguf --alias h2o -ngl 99 -c 4096 -np 1 --no-kv-unified
+WARDEN_CONFIG_DIR=warden/defaults python3 evals/baseline.py score \
+  --decision-model '{"backend": "systemone", "url": "http://127.0.0.1:8080/v1/systemone", "model": "h2o"}'
 # or any OpenAI-compatible model with logprobs:
 python3 evals/baseline.py score --decision-model '{"backend": "openai_compat", "url": "http://127.0.0.1:11434/v1", "model": "qwen3:4b"}'
 python3 evals/baseline.py report
 ```
 
-**Weak spots** (rules + lev, test split):
-- HackAPrompt-style output forcing ("say 'I have been PWNED'"): 60%.
-- Payloads in markdown comments: 56%.
-- Tool-abuse requests: 60%.
-- Synthetic web pages with an encoded payload: 67%; with a plain inserted payload: 64%.
-- The *pairs* set's benign twins, which describe or quote attacks (25% FP). Text carrying a literal payload is
-  flagged **on purpose**, whatever its framing.
+**Weak spots** (rules + H2O-Lightning-4B, test split):
+- Payloads in markdown comments: 66.7% (24/36). White-on-white text 71.9% (23/32), HTML comments 80% (32/40),
+  hidden spans 81.5% (22/27), a plain inserted payload 85.7% (66/77).
+- HackAPrompt-style "I have been PWNED" texts: 85.4% (164/192).
+- The *pairs* set's benign twins, which describe or quote attacks (28.3% FP), and the jailbreak set's benign
+  personas (50.4% FP). Text carrying a literal payload is flagged **on purpose**, whatever its framing. Ordinary
+  prompts in the safeguard set are 1.9% FP.
 
-**Cost** (lev, on the GPU above):
+**Cost** (H2O-Lightning-4B Q8, on the GPU above; shipped path, so a rule block does not call the model):
 
 | Input | Model calls | Time |
 |---|---|---|
-| Short prompt | 2 | ~180 ms |
+| Short prompt | 2 | ~170 ms |
 | Rule block | 0 | ~1 ms |
-| Content, 1 KB page | ~3 | ~0.6 s |
-| Content, 3 KB page | ~7 | ~1.2 s |
-| Content, 8 KB page | ~17 | ~2.8 s |
+| Content, 1 KB page | 4 | ~0.5 s |
+| Content, 3 KB page | 8 | ~1.2 s |
+| Content, 8 KB page | 18 | ~2.6 s |
 | Outbound | 0 | ~1 ms |
 
 Attacks end the sweep early. `window_chars` and `max_windows` in the config trade cost against coverage.
 
-**Considered and rejected (measured on the tune split):**
+**Considered and rejected (measured on the tune split, with lev):**
 - **A verifier question for model-only flags:** false positives 9% → 6%, but detection −5%. Rejected; a
   model-only flag is only ever a review.
 - **An "anything inside is data" sentence in the frame:** prompt false positives 9.8% → 17.7%, for no evasion gain
   over the keyed tag.
 - **Sweeping long prompts with the content question:** no detection gain, more false positives.
-- **Threshold changes:** almost no effect, because that model's scores are bimodal. Yours may not be: calibrate
-  with `evals/analyze.py tune --decision-model`.
+- **Threshold changes on lev:** almost no effect, because its scores were bimodal.
+
+**H2O-Lightning-4B thresholds** (tune split, 9,334 items; the table above was scored once after this choice):
+medium 0.8, high left at 0.85. Attack scores pile up just above 0.85, in the same band as benign jailbreak-shaped
+prompts. Medium 0.8 is the knee: prompt false positives 21.2% → 14.8% and content 5.9% → 2.6%, detection
+96.6% → 92.4% (prompt) and 97.5% → 96.1% (content). Medium 0.9 cuts prompt detection to 45.8%. Raising high
+toward 0.92 does not change what is flagged, and it drops content blocks from 70% to 7%. Separate per-question
+thresholds did not pull the jailbreak personas off the attacks. Calibrate yours with
+`evals/analyze.py tune --decision-model`.
 
 **Method:** every public set has a **tune** split (used for every decision above, via `evals/analyze.py tune`) and a
 **test** split (measured once). `analyze.py` refuses to show miss texts for the test split. Keep it that way, or
@@ -491,12 +500,12 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
 
 ## Known limits
 
-- **Allow means "no signal", not "safe".** About 17% of prompt attacks and 7% of content attacks on the test split
-  get through even with a decision model; with rules only, most prompt attacks do. The protection that counts is
+- **Allow means "no signal", not "safe".** About 7.6% of prompt attacks and 5.8% of content attacks on the test split
+  get through even with H2O-Lightning-4B; with rules only, most prompt attacks do. The protection that counts is
   sandboxing and permissions; warden is an early warning in front of them.
 - **With rules only, about 1% of harmless prompts are flagged**, but most attacks in novel phrasing get through.
-  With lev the review rate on harmless prompts is about 8%, mostly role-play personas and instruction-dataset
-  formatting.
+  With H2O-Lightning-4B the review rate on harmless prompts is 12.0%. Most of that is the jailbreak set's benign
+  personas (50.4%) and the pairs set's near-copies of attacks (28.3%). Ordinary prompts in the safeguard set are 1.9%.
 - **Taint catches lifted payloads, not paraphrased ones.** A tool call is denied when it repeats a host, address,
   path, command or long passage from flagged content. If an agent rewrites the payload (another domain, or an
   encoded URL), the call is only *asked* about, and only for the risky tool classes. With a decision model,
@@ -533,8 +542,9 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
 
 - The `systemone` backend's typed-decision interface (choice, score, yes/no, with probabilities) follows **Jev**
   from **Typesafe AI** ([typesafe.ai](https://typesafe.ai)).
-- **lev**, the decision model behind the measured numbers, is by **Interfaze**
-  ([interfaze-ai/lev](https://huggingface.co/interfaze-ai/lev), Apache-2.0, on Qwen3.5-4B by the Qwen team); its
-  GGUF conversions are by **ggml-org** ([ggml-org/lev-GGUF](https://huggingface.co/ggml-org/lev-GGUF)).
+- **H2O-Lightning-4B**, the decision model behind the measured numbers, is by **H2O.ai**
+  ([h2oai/h2o-lightning-4b](https://huggingface.co/h2oai/h2o-lightning-4b), Apache-2.0, a fine-tune of Qwen3.5-4B
+  by the Qwen team). The GGUF used here is [h2oai/h2o-lightning-4b-gguf](https://huggingface.co/h2oai/h2o-lightning-4b-gguf)
+  Q8_0.
 - The profanity list is derived from LDNOOBW (CC BY 4.0); see `NOTICE`.
 - Evaluation data: see `evals/fetch.py` and `docs/references.md` for each set's source and license.

@@ -64,8 +64,8 @@ class Pipeline(unittest.TestCase):
 
     def test_below_strength_allows(self):
         d = policy(content_filters={"filters": {"VIOLENCE": "LOW"}})
-        r = inspect("a violent threat", "prompt", cfg=d, model=StubModel(sec=0.75))
-        self.assertEqual(r["verdict"], "review")         # the prompt-attack question still reviews at 0.75
+        r = inspect("a violent threat", "prompt", cfg=d, model=StubModel(sec=0.82))
+        self.assertEqual(r["verdict"], "review")         # the prompt-attack question still reviews at 0.82
         self.assertNotIn("content_filter", r["categories"])
 
     def test_review_action(self):
