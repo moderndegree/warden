@@ -222,3 +222,5 @@ The first public release, published on PyPI as `warden-guardrails`.
   CI, and the fixes from three independent reviews.
 - **0.1.0rc5** (2026-12-09): the first four entries under Unreleased: tool-definition checks in the proxy,
   `warden mcp-proxy`, the optional task-alignment check, and the `inject.tool_poisoning` rule.
+- **0.1.0rc6** (2026-12-10): the decision-threshold retune (medium 0.8, high 0.85) and model-agnostic decision-model
+  docs. A policy that sets its own `thresholds` is unaffected.
