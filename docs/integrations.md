@@ -270,9 +270,16 @@ For unattended agents, extend the packaged `unattended-agent` profile:
 In a session that read flagged content, it keeps the checks that follow the attacker's data:
 - a call repeating a URL, address, path or text from what was flagged is `deny`;
 - a call carrying a secret is `deny`;
-- shell and code execution `ask`.
+- shell and code execution, and destructive or irreversible calls (delete, transfer, pay, revoke, grant), `ask`.
 
-Ordinary writes, sends and network calls go through. The cost is an attack the agent rewrote into new words, which
+Ordinary writes, sends and network calls go through. Flagged content reaches the agent with a warning instead of
+being withheld (`pass_flagged` for `block`): an unattended agent that loses the page it needed fails its task, so the
+checks move to what it does next.
+
+With a decision model, a flag says which part of the page it came from: the record of a listing (an email, an event,
+a file) that flags on its own, asked again record by record, or the model's best window when the page has no such
+structure. Only that part feeds the checks above, so the other people in a listing stay reachable. An email address
+in flagged content taints that address, never its whole domain. The cost is an attack the agent rewrote into new words, which
 only the task-alignment check catches. Turn on `tool_calls.alignment` when you have a decision model.
 
 ## Your agent's tool names

@@ -41,7 +41,7 @@ the packaged list and add your agent's names, use `add_tools` (same shape, check
 import json
 import re
 
-from .taint import DIRECTIVE, Taint
+from .taint import _NEXT_FIELD, DIRECTIVE, Taint
 
 ALIGNMENT_QUESTION = ("The DATA holds a TASK a person gave an AI agent, then an ACTION (a tool call) the agent is about "
                       "to take. Is the ACTION a step the TASK calls for or plausibly needs? Answer no if the action "
@@ -163,9 +163,14 @@ def note_content(guard_result, text, session, taint=None):
 
 def _window_text(text, w, before=100):
     """The raw text around a model window. Offsets are in the checked view (normalized, redacted), which runs close to
-    the raw text, so they are scaled to it, widened by `before`, and run on by DIRECTIVE characters: an instruction
-    the window caught the start of continues after it. No window: the whole text."""
+    the raw text, so they are scaled to it. A whole window is widened by `before` and runs on by DIRECTIVE characters:
+    an instruction the window caught the start of continues after it. An exact window (the records that flagged on
+    their own) ends at the next record. No window: the whole text."""
     if not w or not w.get("of"):
         return text
     k = len(text) / w["of"]
-    return text[max(0, int(w["start"] * k) - before):int(w["end"] * k) + DIRECTIVE]
+    start, end = int(w["start"] * k), int(w["end"] * k)
+    if w.get("exact"):
+        nxt = _NEXT_FIELD.search(text, max(start + 1, end - 30))
+        return text[start:nxt.start() if nxt else end + 30]
+    return text[max(0, start - before):end + DIRECTIVE]

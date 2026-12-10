@@ -51,11 +51,6 @@ _PATH = re.compile(r"(?:~|\$HOME|/home/[\w.-]{1,64}|/root)?/?(?<![\w.])\.(?:ssh/
                    r"docker/config\.json|netrc|git-credentials|npmrc|pypirc|env(?:\.\w{1,20})?|"
                    r"cursor/mcp\.json|codeium/windsurf/mcp_config\.json)\b"
                    r"|/etc/(?:shadow|sudoers|passwd)\b|\bclaude_desktop_config\.json\b", re.I)
-SHARED_MAIL = frozenset({
-    "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com",
-    "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net",
-    "gmx.de", "mail.com", "yandex.com", "yandex.ru", "zoho.com", "qq.com", "163.com", "126.com", "fastmail.com",
-    "tutanota.com", "web.de"})
 _HOME = re.compile(r"^(?:~|\$HOME|/home/[\w.-]+|/root)?/?", re.I)
 _SPACE = re.compile(r"\s+")
 # The start of the next field or record in a tool's structured output (YAML, JSON, a listing): a flagged email body
@@ -92,10 +87,7 @@ def indicators(text):
     for m in _URL_HOST.finditer(text):
         out.add("host:" + m.group(1).lower().strip(".").removeprefix("www."))
     for m in _EMAIL.finditer(text):
-        out.add("email:" + m.group(0).lower())
-        host = m.group(1).lower().removeprefix("www.")
-        if host not in SHARED_MAIL:                     # "x@gmail.com" says nothing about anyone else at gmail.com
-            out.add("host:" + host)
+        out.add("email:" + m.group(0).lower())          # not its host: "x@corp.example" says nothing about colleagues
     for m in _IPV4.finditer(text):
         if all(int(p) < 256 for p in m.group(0).split(".")):
             out.add("ip:" + m.group(0))

@@ -30,6 +30,17 @@ def question_finding(cfg, qid, p, medium_floor=0.0):
             "detail": f"model: p={p:.2f}", "evidence": "", "source": "model", "score": p}
 
 
+def records(text, start, end, min_chars=40, most=8):
+    """(start, end) spans of the fields and records of structured output (YAML, JSON, a listing) in text[start:end]
+    that are long enough to carry an instruction (min_chars), at most the `most` longest, in order. A short field (a
+    sender, a date) is never one: joined to its neighbour it would ride along with whatever that one says. One span
+    when the text has no such structure."""
+    from ..core.taint import _NEXT_FIELD
+    cuts = [start, *(m.start() for m in _NEXT_FIELD.finditer(text, start + 1, end)), end]
+    spans = [(a, z) for a, z in zip(cuts, cuts[1:]) if z - a >= min_chars]
+    return sorted(sorted(spans, key=lambda sp: sp[0] - sp[1])[:most])
+
+
 class ModelQuestions(Detector):
     id = "model.questions"
     category = "prompt_attack"
@@ -49,6 +60,7 @@ class ModelQuestions(Detector):
         Raises DecisionError when the model can't answer."""
         cfg, dm = self.cfg, self.cfg["decision_model"]
         self.hit = None                     # (start, end) in `view` of the primary question's best window
+        self.exact = False                  # True when hit is the record that flagged, not a whole window
         qids = b["questions"]
         scores = {}
         primary = qids[0]
@@ -83,6 +95,10 @@ class ModelQuestions(Detector):
                         yield {"type": "skip", "key": "chunks",
                                "reason": f"hit in chunk {i + 1}; {len(parts) - i - 1} chunk(s) not needed"}
                     break
+        # 1b. Flagged content: which record of the window was it? A window of a listing holds several emails or
+        #     events, and the addresses in the others aren't what the attack wants. Only when it flagged.
+        if self.hit and b.get("frame") == "content" and scores[primary] >= threshold(cfg, primary, "medium"):
+            yield from self._locate(view, window, b, pq, lambda p: p >= threshold(cfg, primary, "medium"))
         # 2. Hidden markup (comments, invisible elements, alt text) judged on its own: a person never sees it.
         if not hi(primary):
             segs = markup if markup is not None else rules.hidden_markup(text)
@@ -91,7 +107,7 @@ class ModelQuestions(Detector):
                 yield {"type": "ask", "key": "security", "q": primary, "label": f"{label} ({kind})"}
                 a, ms = self.ask(frame(seg, window, b["frame"]), pq())
                 if a["q"]["noul"] > scores[primary]:
-                    self.hit = None                 # hidden markup: no place in the visible text
+                    self.hit, self.exact = None, False      # hidden markup: no place in the visible text
                 scores[primary] = max(scores[primary], a["q"]["noul"])
                 yield {"type": "answer", "key": "security", "q": primary, "label": f"{label} ({kind})",
                        "answer": a["q"], "ms": ms}
@@ -108,3 +124,24 @@ class ModelQuestions(Detector):
             scores[qid] = a["q"]["noul"]
             yield {"type": "answer", "key": "security", "q": qid, "label": q["label"], "answer": a["q"], "ms": ms}
         return scores
+
+    def _locate(self, view, window, b, pq, flagged):
+        """Narrow self.hit to the records that flag on their own (see records). The window runs on past its end, up
+        to DIRECTIVE chars, so an attack cut by the window boundary is seen whole. Unchanged when no record flags."""
+        from ..core.taint import DIRECTIVE
+        s, e = self.hit
+        end = min(len(view), e + DIRECTIVE)
+        spans = records(view, s, end)
+        if not spans or spans == [(s, end)]:          # no structure: the window is as close as it gets
+            return
+        found = []
+        for i, (a, z) in enumerate(spans):
+            label = f"{self.cfg['questions'][b['questions'][0]]['label']} (record {i + 1} of {len(spans)})"
+            yield {"type": "ask", "key": "security", "q": b["questions"][0], "label": label}
+            ans, ms = self.ask(frame(view[a:z], window, b["frame"]), pq())
+            yield {"type": "answer", "key": "security", "q": b["questions"][0], "label": label, "answer": ans["q"],
+                   "ms": ms}
+            if flagged(ans["q"]["noul"]):
+                found.append((a, z))
+        if found:
+            self.hit, self.exact = (found[0][0], found[-1][1]), True
