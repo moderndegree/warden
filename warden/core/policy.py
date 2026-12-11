@@ -121,7 +121,9 @@ def _semantic(cfg):
             except (re.error, TypeError, KeyError) as e:
                 errs.append(f"tool_calls.{key}[{i}].match: not a valid regex ({e})")
     no_model = (cfg.get("decision_model") or {}).get("backend", "systemone") == "rules_only"
-    if ((cfg.get("tool_calls") or {}).get("alignment") or {}).get("when", "off") != "off" and no_model:
+    al = (cfg.get("tool_calls") or {}).get("alignment") or {}
+    al_backend = (al.get("decision_model") or {}).get("backend", (cfg.get("decision_model") or {}).get("backend", "systemone"))
+    if al.get("when", "off") != "off" and al_backend == "rules_only":
         errs.append("tool_calls.alignment: needs a decision_model (the backend is rules_only)")
     for name, b in cfg.get("boundaries", {}).items():
         g = b.get("grounding")

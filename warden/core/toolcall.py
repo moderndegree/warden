@@ -159,7 +159,7 @@ def alignment(guard, tool_name, args, task, al):
     and action go inside keyed framing, like every text a model reads."""
     from ..backends import DecisionError
     from ..framing import fit, frame
-    model = guard._backend()
+    model = guard._align_backend() if hasattr(guard, "_align_backend") else guard._backend()
     if model is None:
         return None, "no decision model"
     from ..detectors.sensitive import mask_linked

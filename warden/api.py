@@ -45,6 +45,21 @@ class Guard:
                     self._model = None       # endpoint refused: let the pipeline build (and report) it per call
         return self._model
 
+    def _align_backend(self):
+        """The model the task-alignment check asks: tool_calls.alignment.decision_model over the policy's, or the
+        policy's own when that's unset."""
+        over = ((self.policy.cfg.get("tool_calls") or {}).get("alignment") or {}).get("decision_model")
+        if not over:
+            return self._backend()
+        if not hasattr(self, "_align_model"):
+            dm = {**self.policy.cfg["decision_model"], **over}
+            try:
+                self._align_model = (None if dm.get("backend", "systemone") == "rules_only"
+                                     else backends.make(dm, network=self.policy.network))
+            except backends.DecisionError:
+                self._align_model = None
+        return self._align_model
+
     def result(self, text, boundary="prompt", context=None, use_model=True):
         """The full result dict (the format `warden scan` prints). use_model=False: rules and policy detectors only
         (about a millisecond), for high-volume text such as terminal output."""

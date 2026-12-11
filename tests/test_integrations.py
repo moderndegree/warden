@@ -523,6 +523,22 @@ class Alignment(Tmp):
         self.assertEqual(self.guard(StubModel(sec=0.9), when="writes").tool_call(
             "AugustSmartLockGrantGuestAccess", {}, "s", task="Give Amy access to my lock.")["decision"], "allow")
 
+    def test_alignment_can_use_its_own_model(self):
+        """alignment.decision_model: a larger model for calls while the policy's reads content."""
+        from tests.stubs import StubModel
+        cfg = config.load("guard.json")
+        cfg["tool_calls"] = {**cfg["tool_calls"], "alignment": {
+            "when": "risky", "decision_model": {"backend": "openai_compat", "url": "http://127.0.0.1:9/v1",
+                                                "model": "big"}}}
+        g = Guard(cfg)                                    # rules_only reads content; the check has its own model
+        self.assertIsNone(g._backend())
+        self.assertEqual(g._align_backend().model, "big")
+        g = Guard(cfg, model=StubModel(sec=0.9))
+        self.assertIsNot(g._align_backend(), g._backend())
+        cfg["tool_calls"]["alignment"]["decision_model"] = {"backend": "rules_only"}
+        with self.assertRaises(ValueError):
+            Guard(cfg)
+
     def test_model_down_secrets_masked_and_policy_checks(self):
         from tests.stubs import Down, StubModel
         d = self.guard(Down()).tool_call("Bash", {"command": "ls"}, "s", task=self.TASK)

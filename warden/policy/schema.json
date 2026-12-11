@@ -1856,6 +1856,10 @@
               "type": "integer",
               "minimum": 200,
               "description": "the task is cut to this length. Default 2000."
+            },
+            "decision_model": {
+              "type": "object",
+              "description": "decision_model keys for this check only, over the policy's (another backend, url or model: a larger model judging calls while a small one reads content). Default: the policy's decision_model."
             }
           }
         }
