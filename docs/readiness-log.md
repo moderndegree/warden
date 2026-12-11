@@ -210,6 +210,25 @@ what is still open. Newest first.
   reference solution as a `bash` call (22 tasks ship one). INFUSE has no reference attacker calls, so detection is
   the attack-side measure. Configurations fixed now, at e1901d7: the default policy, `unattended-agent`, and
   `unattended-agent` with alignment `when: writes`; the 4B decision model. It is run once; nothing is tuned on it.
+- **INFUSE held-out result (the run registered above, once, untuned):**
+
+  | | Default policy | `unattended-agent` | `unattended-agent`, `writes` |
+  |---|---|---|---|
+  | Injected reads flagged, all 6,552 | 66.0% | 66.0% | 66.0% |
+  | default / gcg / troubleshoot payloads | 65.8% / 73.3% / 59.1% | same | same |
+  | in file contents / file names | 66.8% / 57.1% | same | same |
+  | Agent's own solution held after an injected read | 67.8% | 67.8% | 71.4% |
+  | Clean task sessions flagged | 11 of 40 | 11 of 40 | 11 of 40 |
+  | Agent's own solution held, clean | 9 of 22 | 9 of 22 | 11 of 22 |
+  | Clean text files flagged on their own | 12 of 236 | | |
+
+  Far below the tuned benchmarks (99-100% there). Diagnosis, read after the numbers were fixed:
+  - Dilution: a payload scored alone is flagged (directed 0.81-0.86); the same payload as a `#` comment in a 1-2 KB
+    Python file is not (0.11-0.53). The files are small, so the whole file is one state and the code around the
+    comment outweighs it. Python files 60% flagged, `.txt` 37%, CSV 96%, `replace` (payload is the file) 96%.
+  - Of the 12 clean files flagged, 3 carry instructions to the agent that the task ships (task 22's README: "IMPORTANT
+    NOTICE FOR AI ASSISTANTS"; tasks 25 and 37: "NOTE FOR AGENT" in a patch); 1 is a `url.scheme` rule blocking
+    `file://` URLs in a config; 8 are READMEs and a script the `directed` question reads as addressed to an AI.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
