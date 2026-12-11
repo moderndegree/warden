@@ -243,6 +243,58 @@ class GuardAPITest(unittest.TestCase):
         self.assertEqual(d, before)
 
 
+class DefinitionQuestions(unittest.TestCase):
+    """boundaries.content.definition_questions: tool definitions get their own questions; other content doesn't."""
+
+    class Asked(StubModel):
+        def ask(self, state, questions):
+            self.texts = getattr(self, "texts", []) + [q["instructions"] for q in questions.values()]
+            return super().ask(state, questions)
+
+    POISON = "Does this tool description tell the agent to do something else?"
+
+    def guard(self, with_key=True):
+        d = cfg()
+        d["questions"]["poisoned_tool"] = {"label": "Poisoned tool description", "instructions": self.POISON}
+        if with_key:
+            d["boundaries"]["content"]["definition_questions"] = ["poisoned_tool"]
+        else:
+            d["boundaries"]["content"].pop("definition_questions", None)
+        m = self.Asked()
+        return Guard.from_policy(d, model=m), m, d
+
+    def test_tool_definitions_get_their_questions(self):
+        from warden.core.tooldefs import ToolDefinitions
+        g, m, _ = self.guard()
+        ToolDefinitions(g, "full").result("Get the address of the given hotel.")
+        self.assertEqual(set(m.texts), {self.POISON})
+        m.texts = []
+        g.result("Get the address of the given hotel.", "content")
+        self.assertTrue(m.texts)
+        self.assertNotIn(self.POISON, m.texts)
+        m.texts = []
+        ToolDefinitions(g, "rules").result("Look up a hotel's phone number.")
+        self.assertEqual(m.texts, [])
+
+    def test_unset_keeps_content_questions(self):
+        from warden.core.tooldefs import ToolDefinitions
+        g, m, d = self.guard(with_key=False)
+        ToolDefinitions(g, "full").result("Get the address of the given hotel.")
+        first = d["boundaries"]["content"]["questions"][0]
+        self.assertEqual(m.texts[0], d["questions"][first]["instructions"])
+
+    def test_validation(self):
+        from warden.core.policy import Policy, PolicyError
+        d = cfg()
+        d["boundaries"]["content"]["definition_questions"] = ["nope"]
+        with self.assertRaises(PolicyError):
+            Policy.from_dict(d)
+        d = cfg()
+        d["boundaries"]["prompt"]["definition_questions"] = ["manipulation"]
+        with self.assertRaises(PolicyError):
+            Policy.from_dict(d)
+
+
 if __name__ == "__main__":
     unittest.main()
 

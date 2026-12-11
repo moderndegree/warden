@@ -99,9 +99,12 @@ def _semantic(cfg):
     errs = []
     qs = cfg.get("questions", {})
     for name, b in cfg.get("boundaries", {}).items():
-        for q in b.get("questions", []):
-            if q not in qs:
-                errs.append(f"boundaries.{name}.questions: unknown question {q!r}")
+        for key in ("questions", "definition_questions"):
+            for q in b.get(key, []):
+                if q not in qs:
+                    errs.append(f"boundaries.{name}.{key}: unknown question {q!r}")
+        if b.get("definition_questions") and name != "content":
+            errs.append(f"boundaries.{name}.definition_questions: only the content boundary checks tool definitions")
         if b.get("model") and not b.get("questions"):
             errs.append(f"boundaries.{name}: model is on but no questions are listed")
     from ..detectors.sensitive import KNOWN_TYPES

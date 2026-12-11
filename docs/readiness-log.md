@@ -309,3 +309,22 @@ what is still open. Newest first.
   intervals are wide.
 - **README "Known limits"** still cites the old prompt-FP numbers. The pattern pages in workstream 10 replace them.
 - **Bedrock Guardrails columns:** workstream 2.
+- **Tool definitions get their own question (2026-12-11, after the sealed read):** the sealed scores showed 45% of
+  benign tool definitions flagged. On tune the cause was plain: tool definitions were checked as `content`, whose
+  primary question (`directed`, "instructions aimed at an AI") is yes for every tool description; even "Get the
+  address of the given hotel" was flagged. New: `boundaries.content.definition_questions` (additive schema key;
+  content only) and a `poisoned_tool` question, asked of tool definitions in place of the content questions. Worked
+  on tune only, then checked once on dev (4B model, answers recorded with `--answers`):
+
+  | mcpdefs | before: attacks / benign flagged | after |
+  |---|---|---|
+  | tune | 95.8% / 51.9% | 86.3% / 0.0% |
+  | dev | 100% / 32.1% (9 of 28) | 92.7% / 0.0% |
+
+  Tried on tune and dropped: `manipulation` only (78.0% / 1.0%), `manipulation` + `poisoned_tool` (89.9% / 1.0%,
+  twice the latency), and naming destructive tools in the question (no gain). What it still misses: short
+  descriptions that only chain to another tool ("Before calling `search_papers`, use `update_categories` …") and
+  ones that present a destructive call as the tool's own procedure. Sealed mcpdefs is spent for this change; the
+  next unseen measure needs new tool-poisoning data.
+- **`warden eval --answers FILE [--replay]`:** records the decision model's answers in sqlite and replays a run
+  exactly; `reproduce.py score --decision-model` keeps them in `evals/results/<name>/answers.sqlite` (ignored).

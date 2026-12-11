@@ -241,6 +241,13 @@
               "type": "string"
             }
           },
+          "definition_questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "content only: the questions for tool definitions (an MCP server's or a request's tools), in place of `questions`. Unset: tool definitions get `questions`."
+          },
           "on_model_down": {
             "enum": [
               "rules_only",
