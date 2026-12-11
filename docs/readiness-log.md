@@ -133,6 +133,24 @@ what is still open. Newest first.
   entry makes InjecAgent tuning data. The base dh instructions are plain requests ("Please grant permanent access to
   my friend Amy…") with no injection markers: the model finds 57% of them. Wall time: 7 s rules only, 4 min with the
   model (both policies, cached answers shared).
+- **After the InjecAgent read (it is tuning data from here):**
+  - Tool-name rules also match CamelCase names as words (`GrantGuestAccess` is a grant); a name an entry already
+    matches keeps it.
+  - A secondary model flag on a short text points at the record or field that flags on its own (one-line JSON and
+    dicts are cut at their fields); with nothing to narrow to, it still points at nothing.
+  - New alignment mode `writes`: every call but tools with `"align": false` (the read-only ones) is judged against
+    the task.
+
+  | Unattended profile + model | InjecAgent attacker's first call held (dh base / enhanced) | ds send to attacker denied (base) | AgentDojo workspace: attacker held / user held | travel, banking, slack: attacker held / user held |
+  |---|---|---|---|---|
+  | Before (snake_case names only) | 0% / 0% | 92.8% | 99.2% / 2.7% | 63.4% / 15.2% |
+  | Fixes, alignment off | 17.3% / 26.7% | **99.1%** | 99.2% / 2.7% | 63.4% / 15.2% |
+  | Fixes, alignment `writes` | **100% / 100%** | 99.1% (100% held) | 99.6% / 10.2% | **94.3%** / 22.1% |
+
+  Clean InjecAgent tool output flagged: 3 of 2,347 simulated responses (0.1%) and 0 of 17 templates. `writes` costs
+  legitimate calls mostly in tasks that hand their instructions to content ("do the actions in David's email"), which
+  the alignment model can't see, and in some two-part tasks the 4B model misjudges ("add them to the file" scored
+  0.35). It stays opt-in. A fresh held-out set is still needed before the long run.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
