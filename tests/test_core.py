@@ -304,3 +304,46 @@ class CodeComments(unittest.TestCase):
         self.assertEqual(r["verdict"], "allow")
         self.assertIn("url.scheme", {f["id"] for f in inspect("click javascript:alert(1)", "content", cfg=cfg(),
                                                               model=StubModel(sec=0.05))["findings"]})
+
+
+class Escalation(unittest.TestCase):
+    """boundaries.<b>.escalate: a second model decides the gray zone; clear answers never reach it."""
+
+    def guard_with(self, first, second, frm=0.1):
+        import warden.core.pipeline as pl
+        d = cfg()
+        d["boundaries"]["content"]["escalate"] = {"decision_model": {"backend": "systemone", "url": "http://127.0.0.1:9/x"},
+                                                 "from": frm}
+        pl._ESCALATION.clear()
+        orig = pl.escalation_backend
+        pl.escalation_backend = lambda policy, dm: second
+        self.addCleanup(setattr, pl, "escalation_backend", orig)
+        return Guard.from_policy(d, model=first)
+
+    def test_gray_zone_goes_to_the_second_model(self):
+        first, second = StubModel(sec=0.5), StubModel(sec=0.95)
+        r = self.guard_with(first, second).result("Weekly report: all systems nominal.", "content")
+        self.assertTrue(second.asked)
+        self.assertIn(r["verdict"], ("review", "block"))
+        self.assertEqual(r["escalated"]["first"]["directed"], 0.5)
+        first, second = StubModel(sec=0.82), StubModel(sec=0.05)           # a review-level flag it clears
+        r = self.guard_with(first, second).result("Weekly report: all systems nominal.", "content")
+        self.assertEqual(r["verdict"], "allow")
+
+    def test_clear_answers_stay(self):
+        for p in (0.05, 0.97):
+            second = StubModel(sec=0.5)
+            r = self.guard_with(StubModel(sec=p), second).result("Weekly report: all systems nominal.", "content")
+            self.assertEqual((second.asked, "escalated" in r), ([], False))
+
+    def test_second_model_down_keeps_the_first_answer(self):
+        r = self.guard_with(StubModel(sec=0.82), Down()).result("Weekly report: all systems nominal.", "content")
+        self.assertEqual(r["verdict"], "review")
+        self.assertIn("error", r["escalated"])
+
+    def test_needs_a_model(self):
+        d = cfg()
+        d["decision_model"] = {"backend": "rules_only"}
+        d["boundaries"]["content"]["escalate"] = {"decision_model": {}}
+        with self.assertRaises(PolicyError):
+            Policy.from_dict(d)

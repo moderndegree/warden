@@ -260,6 +260,25 @@
             "type": "integer",
             "minimum": 0
           },
+          "escalate": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "decision_model"
+            ],
+            "description": "A second opinion for the gray zone: when the decision model's highest score here is at least `from` and below the high threshold, these decision_model keys (over the policy's: a larger model) ask the questions again, and their scores decide. If it fails, the first answer stands.",
+            "properties": {
+              "decision_model": {
+                "type": "object"
+              },
+              "from": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Default 0.1."
+              }
+            }
+          },
           "long_text": {
             "type": "object",
             "required": [

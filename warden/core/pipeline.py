@@ -20,7 +20,7 @@ import time
 
 from .. import __version__, backends, rules, telemetry
 from ..backends import DecisionError
-from ..detectors.model import ModelQuestions, question_finding
+from ..detectors.model import ModelQuestions, question_finding, threshold
 from .aggregator import aggregate
 from . import audit, tagging
 from .policy import BOUNDARY_ALIASES, Policy
@@ -30,6 +30,16 @@ BOUNDARIES = ("prompt", "content", "outbound", "output", "tool_call")
 
 
 _configured = {}
+_ESCALATION = {}
+
+
+def escalation_backend(policy, dm):
+    """The escalation model for these decision_model keys, built once per policy network and keys."""
+    import json as _json
+    key = (_json.dumps(dm, sort_keys=True), _json.dumps(policy.network, sort_keys=True, default=str))
+    if key not in _ESCALATION:
+        _ESCALATION[key] = backends.make(dm, network=policy.network)
+    return _ESCALATION[key]
 
 
 def configured_policy():
@@ -211,6 +221,28 @@ def _events(text, boundary, policy, model, use_model, always_model, context):
             hit, exact, of, recs, located = mq.hit, mq.exact, mq.of, mq.records, mq.located
         except DecisionError as e:
             yield degrade(e)
+        # A second opinion for the gray zone (boundaries.<b>.escalate): a larger model asks again and decides.
+        esc = b.get("escalate")
+        top = max(scores.values()) if scores else None
+        if esc and top is not None and esc.get("from", 0.1) <= top < min(threshold(cfg, q, "high") for q in scores):
+            second = [None]
+
+            def ask2(state, qs):
+                if second[0] is None:
+                    second[0] = escalation_backend(policy, {**dm, **esc["decision_model"]})
+                a, ms, usage = second[0].ask(state, qs)
+                st["calls"] += 1
+                st["ms"] += ms
+                st["tokens"] += usage.get("input_tokens", 0)
+                return a, ms
+            try:
+                mq2 = ModelQuestions(cfg, ask2)
+                s2 = (yield from drive(mq2.sweep(view, text, markup, b, []))) or {}
+                res["escalated"] = {"first": {k: round(v, 3) for k, v in scores.items()}}
+                scores = s2
+                hit, exact, of, recs, located = mq2.hit, mq2.exact, mq2.of, mq2.records, mq2.located
+            except DecisionError as e:
+                res["escalated"] = {"first": {k: round(v, 3) for k, v in scores.items()}, "error": str(e)}
     res["scores"] = scores
     res["score"] = max(scores.values()) if scores else None
     long_cfg = b.get("long_text")

@@ -126,6 +126,9 @@ def _semantic(cfg):
     if al.get("when", "off") != "off" and al_backend == "rules_only":
         errs.append("tool_calls.alignment: needs a decision_model (the backend is rules_only)")
     for name, b in cfg.get("boundaries", {}).items():
+        esc = b.get("escalate")
+        if esc and {**(cfg.get("decision_model") or {}), **esc["decision_model"]}.get("backend", "systemone") == "rules_only":
+            errs.append(f"boundaries.{name}.escalate: needs a model (the backend is rules_only)")
         g = b.get("grounding")
         if g and no_model:
             cls = (g.get("classifier") if isinstance(g, dict) else None) or (cfg.get("grounding") or {}).get("classifier", "decision_model")

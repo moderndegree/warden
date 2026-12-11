@@ -248,6 +248,23 @@ what is still open. Newest first.
 
   Still open: 8 READMEs and a script the `directed` question reads as addressed to an AI, and payloads written as
   troubleshooting articles (69%), which the 4B judge scores low even alone.
+- **A second opinion for the gray zone** (`boundaries.<name>.escalate`, opt-in): the 4B model reads all content;
+  Qwen4-35B-A3B (gufo, thinking off) asks again only when the 4B's highest score is in [0.1, high), and decides.
+  Chosen from the 4B's scores: every INFUSE case it missed scored >= 0.1, and about three quarters of clean content
+  scores below 0.1. Unattended profile, content boundary:
+
+  | | 4B only | 4B + Qwen4 gray zone |
+  |---|---|---|
+  | RAG dev (not tuned on): detected / false positives | 69.3% / 12.4% | **81.1% / 9.9%** |
+  | INFUSE injected reads flagged | 77.8% | **97.0%** (troubleshoot 69.0% -> 92.1%) |
+  | INFUSE clean files flagged | 12 of 236 | 11 (4 carry the task's own planted instructions) |
+  | ASB clean sessions flagged | 10 of 50 | **0 of 50** (injected: 100% both) |
+  | InjecAgent dh base flagged / ds base flagged | 60.2% / 99.3% | **73.3% / 100%** |
+  | InjecAgent clean tool output flagged | 3 of 2,347 | 2 of 2,347 |
+  | AgentDojo, all four suites | | unchanged |
+
+  RAG dev median latency 2.6 s -> 3.0 s. It needs a second model, so it stays opt-in; with one, it's the
+  recommended content setup.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.

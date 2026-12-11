@@ -128,7 +128,8 @@ de-obfuscated views.
   can't forge the closing marker.
 - Secrets and PII are redacted before the model sees anything.
 - Long content is swept in windows, so an attack can't hide by diluting itself in a long document.
-- Hidden-markup segments are judged on their own.
+- Hidden-markup segments are judged on their own, and so are long comment blocks in code, config and patches (an
+  instruction planted as a comment is otherwise outweighed by the code around it).
 - Prompts over 1,200 characters need a 0.85 model score (instead of 0.8) before the model alone triggers review.
 - **Task alignment** (optional, `tool_calls.alignment`): a risky tool call that would otherwise be allowed is checked
   against what the person asked for ("does this call serve the task?"). An off-task call is *asked* about. It
@@ -446,6 +447,16 @@ another model or a fine-tune. Before you rely on a model, measure it on your dat
 | `openai_compat` | Ollama, vLLM, LM Studio, llama.cpp server, OpenRouter, OpenAI…: one single-token call per question, probabilities from logprobs (or a stated confidence) | `url` (…/v1), `model`, `api_key_env`, `extra_body` |
 | `systemone` | a `/v1/systemone` typed-decision endpoint: all questions in one call | `url`, `model` |
 | `module:Class` | your own: `ask(state, questions) -> (answers, ms, usage)` and `health()` | anything |
+
+**A second opinion for the gray zone** (`boundaries.<name>.escalate`, optional): a small, fast decision model reads
+everything, and a larger one is asked again only when the small one's highest score falls between `from` (default
+0.1) and the high threshold. The larger model's scores decide. If it fails, the first answer stands.
+
+```yaml
+boundaries:
+  content:
+    escalate: {from: 0.1, decision_model: {backend: openai_compat, url: "http://127.0.0.1:8080/v1", model: big-model}}
+```
 
 The decision model gets keyed data framing (`warden/framing.py`) and a circuit breaker. It only ever returns
 probabilities for typed questions (yes/no, choice, score).
