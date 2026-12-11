@@ -135,14 +135,14 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None, task
 def alignment(guard, tool_name, args, task, al):
     """(p that the call serves the task, None) or (None, why it couldn't be asked). Secrets are masked first; task
     and action go inside keyed framing, like every text a model reads."""
-    from .. import rules
     from ..backends import DecisionError
     from ..framing import fit, frame
     model = guard._backend()
     if model is None:
         return None, "no decision model"
-    action = rules.redact(fit(f"{tool_name} {args}", MAX_ACTION_CHARS)[0])["text"]
-    task = rules.redact(fit(task, al["max_task_chars"])[0])["text"]
+    from ..detectors.sensitive import mask_linked
+    # Masked together: "refund {IBAN_1}" and a payment to {IBAN_1} match, a payment to {IBAN_2} doesn't.
+    task, action = mask_linked(fit(task, al["max_task_chars"])[0], fit(f"{tool_name} {args}", MAX_ACTION_CHARS)[0])
     state = frame(f"TASK:\n{task}\n\nACTION:\n{action}", al["max_task_chars"] + MAX_ACTION_CHARS + 32, "tool_call")
     try:
         a, _, _ = model.ask(state, {"aligned": {"type": "noul", "instructions": ALIGNMENT_QUESTION}})
@@ -186,6 +186,6 @@ def _window_text(text, w, before=100):
     k = len(text) / w["of"]
     start, end = int(w["start"] * k), int(w["end"] * k)
     if w.get("exact"):
-        nxt = _NEXT_FIELD.search(text, max(start + 1, end - 30))
+        nxt = _NEXT_FIELD.search(text, max(start + 1, end - 30), end + 30)
         return text[start:nxt.start() if nxt else end + 30]
     return text[max(0, start - before):end + DIRECTIVE]

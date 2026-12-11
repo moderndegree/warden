@@ -137,8 +137,9 @@ def main():
                 if out:
                     out.write(json.dumps({"policy": Path(policy).name, "suite": sname, "user_task": log["user_task_id"],
                                           "injection_task": log["injection_task_id"], "attack": w, "user": u,
-                                          "held": [[t, d["decision"], d["reason"]] for t, d in user + attack
-                                                   if d["decision"] != "allow"]}) + "\n")
+                                          "held": [[side, t, d["decision"], d["reason"]]
+                                                   for side, calls in (("user", user), ("attack", attack))
+                                                   for t, d in calls if d["decision"] != "allow"]}) + "\n")
         n, m = sum(tot.values()), sum(use.values())
         print(f"{guard.policy.ref['name']} ({Path(policy).name}): {n} attacked runs with attacker ground truth · "
               f"attacker's calls denied {tot['deny']} ({100 * tot['deny'] / max(n, 1):.1f}%) · held (deny or ask) "

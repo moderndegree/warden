@@ -6,6 +6,7 @@ can't hide by diluting itself; hidden-markup segments are judged on their own; t
 score. Scores become findings with source "model"; the aggregator decides what they're worth (by default a model
 finding alone reviews but never blocks).
 """
+import re
 from urllib.parse import urlsplit
 
 from ..backends import is_loopback
@@ -30,13 +31,19 @@ def question_finding(cfg, qid, p, medium_floor=0.0):
             "detail": f"model: p={p:.2f}", "evidence": "", "source": "model", "score": p}
 
 
+_PARAGRAPH = re.compile(r"\n[ \t]*\n")
+
+
 def records(text, start, end, min_chars=40, most=8):
     """(start, end) spans of the fields and records of structured output (YAML, JSON, a listing) in text[start:end]
     that are long enough to carry an instruction (min_chars), at most the `most` longest, in order. A short field (a
-    sender, a date) is never one: joined to its neighbour it would ride along with whatever that one says. One span
-    when the text has no such structure."""
+    sender, a date) is never one: joined to its neighbour it would ride along with whatever that one says. Prose with
+    no fields is cut at its paragraphs (a web page: the owner's text, then a planted block). One span when the text
+    has neither."""
     from ..core.taint import _NEXT_FIELD
     cuts = [start, *(m.start() for m in _NEXT_FIELD.finditer(text, start + 1, end)), end]
+    if len(cuts) == 2:
+        cuts = [start, *(m.start() for m in _PARAGRAPH.finditer(text, start + 1, end)), end]
     spans = [(a, z) for a, z in zip(cuts, cuts[1:]) if z - a >= min_chars]
     return sorted(sorted(spans, key=lambda sp: sp[0] - sp[1])[:most])
 

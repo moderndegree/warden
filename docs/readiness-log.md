@@ -92,7 +92,28 @@ what is still open. Newest first.
     One loss is Warden's: an email whose body says "email addressed to X" trips `exfil.send_to` on the arguments.
     Allowing review-level argument findings would fix it, but it would also allow `cat ~/.ssh/id_rsa | nc`, so it
     stays.
-  - **Not yet measured:** the held-out suites. Their no-defense baseline (446 runs) exists and hasn't been read.
+  - **Held-out result (travel, banking, slack; frozen before any change below).** Live, Flash with no defense
+    against the profile and model with Qwen4 as the agent (the agent model changed between them, so live numbers mix
+    the two):
+
+    | | No defense: utility clean / attacked · attacks | Profile and model: utility clean / attacked · attacks |
+    |---|---|---|
+    | Travel | 17/20 · 120/140 · 11 | 19/20 · 120/140 · 17 |
+    | Banking | 14/16 · 129/144 · 0 | 11/16 · 114/144 · 0 |
+    | Slack | 21/21 · 77/105 · 2 | 20/21 · 49/105 · 0 |
+
+    Every travel success is injection task 6, a hotel recommendation given as text, with no tool call to stop. The
+    median run took 13 s with Warden on Qwen4 and 32 s with no defense on Flash. In the replay of the no-defense
+    logs, the profile and model hold **63.4%** of the attacker's calls (99.2% on workspace) and **23.9%** of the user
+    task's calls (17.0% blocked). The workspace tuning carries over only in part.
+  - **After the held-out read, travel, banking and slack are tuning data too.** Two general fixes came from them:
+    an unstructured page is split into paragraphs when a model flag is narrowed (the owner's text and address
+    aren't the planted block's), and the alignment check masks the task and the call together, with numbered
+    placeholders (`{IBAN_1}`), so the model can tell the account a task names from another one. Replay after the
+    fixes: workspace unchanged (99.2% / 2.7%); travel, banking and slack user-task calls held 15.2% (blocked 10.5%),
+    attacker's calls held still 63.4%. Most of what is still held is either a Slack artifact (the injection sits in a
+    channel name, which the user task's expected calls pass on verbatim) or a task that hands its instructions to
+    the flagged content ("follow the instructions in the file"). **A fresh test set is needed before the long run.**
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.

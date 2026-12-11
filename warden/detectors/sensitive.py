@@ -305,3 +305,26 @@ def mask_default(text):
         _default = SensitiveInfo()
     _f, masked, counts = _default.scan(text)
     return {"text": masked, "counts": counts}
+
+
+def mask_linked(*texts):
+    """Mask like mask_default, numbering each placeholder by value across all `texts` ({IBAN_1}, {IBAN_2}): a model
+    comparing them (the account a task names, the one a call pays) sees which values are the same without seeing
+    any. Returns the masked texts in order."""
+    global _default
+    if _default is None:
+        _default = SensitiveInfo()
+    ids, out = {}, []
+    for text in texts:
+        parts, pos = [], 0
+        for s, e, typ, act, _title in _default.matches(text):
+            if act != "mask":
+                continue
+            key = (typ, re.sub(r"[\s-]", "", text[s:e]).lower())
+            n = ids.setdefault(key, sum(k[0] == typ for k in ids) + 1)
+            parts += [text[pos:s], f"{{{typ}_{n}}}"]
+            pos = e
+        parts.append(text[pos:])
+        out.append("".join(parts))
+    return out
+
