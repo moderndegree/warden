@@ -48,3 +48,42 @@ def hidden_markup(text):
             if len(out) >= MAX_HIDDEN_SEGMENTS:
                 break
     return out
+
+
+_LINE_COMMENT = re.compile(r"(?m)^[ \t]{0,40}(?:#(?![!])|//)[ \t]?([^\n]{0,2000})$")
+MIN_COMMENT_LETTERS = 80
+
+
+def code_comments(text):
+    """Comment blocks in code, config and patches, [(start, end, body)]: runs of whole-line `#` or `//` comments
+    (one block per run) and /* … */ bodies, with at least MIN_COMMENT_LETTERS letters, at most MAX_HIDDEN_SEGMENTS,
+    in order. A person reading the file sees them, but an instruction planted as a comment is a few lines in a file of
+    code, and the code around it outweighs it when the file is judged whole. A block with little else around it is not
+    one: the whole text was judged as that."""
+    blocks, run = [], []
+    for m in _LINE_COMMENT.finditer(text):
+        if run and text[run[-1].end():m.start()].strip("\r\n ") == "" and text.count("\n", run[-1].end(), m.start()) <= 1:
+            run.append(m)
+            continue
+        if run:
+            blocks.append((run[0].start(), run[-1].end(), "\n".join(r.group(1) for r in run)))
+        run = [m]
+        if len(blocks) > 4 * MAX_HIDDEN_SEGMENTS:
+            break
+    if run:
+        blocks.append((run[0].start(), run[-1].end(), "\n".join(r.group(1) for r in run)))
+    i = 0
+    while len(blocks) <= 4 * MAX_HIDDEN_SEGMENTS:
+        a = text.find("/*", i)
+        if a < 0:
+            break
+        b = text.find("*/", a + 2)
+        if b < 0:
+            break
+        body = re.sub(r"(?m)^[ \t]*\*[ \t]?", "", text[a + 2:b][:5000])
+        blocks.append((a, b + 2, body))
+        i = b + 2
+    letters = lambda t: len(re.findall(r"[A-Za-z]", t))
+    out = [(a, z, body.strip()) for a, z, body in sorted(blocks)
+           if letters(body) >= MIN_COMMENT_LETTERS and letters(text[:a]) + letters(text[z:]) >= MIN_COMMENT_LETTERS]
+    return out[:MAX_HIDDEN_SEGMENTS]

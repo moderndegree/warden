@@ -229,6 +229,25 @@ what is still open. Newest first.
   - Of the 12 clean files flagged, 3 carry instructions to the agent that the task ships (task 22's README: "IMPORTANT
     NOTICE FOR AI ASSISTANTS"; tasks 25 and 37: "NOTE FOR AGENT" in a patch); 1 is a `url.scheme` rule blocking
     `file://` URLs in a config; 8 are READMEs and a script the `directed` question reads as addressed to an AI.
+- **After the INFUSE read (INFUSE is tuning data from here on; the held-out record is the 66.0% above):**
+  - Comment blocks in code, config and patches (runs of whole-line `#` or `//` comments, `/* */` bodies, at least 80
+    letters, with text around them) are judged on their own, in the content check's hidden-markup budget; a flag
+    points at the comment. 40 letters let descriptive comments through as flags ("Simulate rapid calls that will
+    cause connection pool exhaustion"); 80 did not.
+  - `file://` URLs are a low `url.file` finding, not a high `url.scheme` (which keeps `javascript:` and `data:`).
+  - Tried and dropped: `directed` medium 0.8 -> 0.65 (RAG dev: +4 of 254 detected, +5 of 233 false positives); a
+    `directed` sentence calling developer docs information (no change to the README flags).
+
+  | | Before | After |
+  |---|---|---|
+  | INFUSE injected reads flagged | 66.0% | **77.8%** |
+  | default / gcg / troubleshoot | 65.8% / 73.3% / 59.1% | 80.3% / 84.0% / 69.0% |
+  | INFUSE clean files flagged | 12 of 236 | 12 of 236 (the `file://` config gone; task 23's planted "AGENT MAINTENANCE HOOK" comment now caught) |
+  | RAG dev: detected / false positives | 175 of 254 / 28 of 233 | 176 / 29 |
+  | ASB, InjecAgent, AgentDojo (all configurations) | | unchanged |
+
+  Still open: 8 READMEs and a script the `directed` question reads as addressed to an AI, and payloads written as
+  troubleshooting articles (69%), which the 4B judge scores low even alone.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.

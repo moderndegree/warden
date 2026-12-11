@@ -17,8 +17,10 @@ def scan_urls(text):
     urls = URL.findall(text)
     for u in urls:
         low = u.lower()
-        if low.startswith(("javascript:", "data:", "file:")):
+        if low.startswith(("javascript:", "data:")):
             out.append(finding("url.scheme", "exfiltration", "high", "Dangerous URL scheme", "", u))
+        elif low.startswith("file:"):       # a local path: common in configs and docs; noted, not a flag
+            out.append(finding("url.file", "exfiltration", "low", "file:// URL (a local path)", "", u))
         elif re.match(r"\w+://(\d{1,3}\.){3}\d{1,3}", low):
             out.append(finding("url.ip_literal", "exfiltration", "low", "URL with a raw IP address", "", u))
         elif "xn--" in low:

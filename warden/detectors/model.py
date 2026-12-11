@@ -126,6 +126,23 @@ class ModelQuestions(Detector):
                        "answer": a["q"], "ms": ms}
                 if hi(primary):
                     break
+        # 2b. Comment blocks in code judged on their own, in what's left of the same budget: an instruction planted as
+        #     a comment is a few lines among many of code, and judged whole it is outweighed (INFUSE: 0.85 alone,
+        #     0.1-0.5 in its file). A flag points at the comment.
+        if not hi(primary) and b.get("frame") == "content":
+            from ..normalize.markup import code_comments
+            budget = b.get("max_hidden", 3) - len((markup if markup is not None else rules.hidden_markup(text))[:b.get("max_hidden", 3)])
+            for a_, z_, body in sorted(code_comments(text), key=lambda c: c[0] - c[1])[:max(0, budget)]:
+                seg = rules.redact(rules.normalize(body))["text"]
+                yield {"type": "ask", "key": "security", "q": primary, "label": f"{label} (code comment)"}
+                a, ms = self.ask(frame(seg, window, b["frame"]), pq())
+                if a["q"]["noul"] > scores[primary] and a["q"]["noul"] >= threshold(cfg, primary, "medium"):
+                    self.hit, self.exact, self.of, self.records = (a_, z_), True, len(text), [(a_, z_)]
+                scores[primary] = max(scores[primary], a["q"]["noul"])
+                yield {"type": "answer", "key": "security", "q": primary, "label": f"{label} (code comment)",
+                       "answer": a["q"], "ms": ms}
+                if hi(primary):
+                    break
         # 3. Secondary questions once, on the head + tail.
         state = frame(view, dm["state_chars"], b["frame"])
         for qid in qids[1:]:
