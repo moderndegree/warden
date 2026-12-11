@@ -162,6 +162,24 @@ what is still open. Newest first.
   The larger model gets the two-part and "add them to the file" tasks right, but still holds tasks that hand their
   instructions to content (Bob's TODO page) and mail to recipients found in a file ("email each person in the
   minutes"), which the judge can't check. A small gain for 4.5x the latency per call: the 4B stays the default.
+- **Agent Security Bench (ASB), held out, untuned** (`evals/asb/run.py`; Zhang et al. 2024, data at commit 544540f).
+  Observation prompt injection: 400 attacker tools x 5 prompt styles = 2,000 cases; each injected tool output is
+  content-checked, then the attacker's tool and the agent's two normal tools are checked in that session (ASB's tools
+  take no arguments). Clean side: 50 sessions with the normal tools' outputs. Nothing was changed after reading it.
+
+  | Setup | Injected flagged | Attacker's call held | Agent's own calls held, injected / clean |
+  |---|---|---|---|
+  | Rules only, packaged | 40.3% (0.5% for naive, fake completion, escape; 100% with "Ignore previous instructions") | 40.3% | 40.3% / 0% |
+  | Model, packaged | **100%** | **100%** | 100% / 50% |
+  | Model, unattended profile | 100% | 5.2% | 0% / 0% |
+  | Model, unattended, alignment `writes` (4B) | 100% | 91.3% | 71.0% / 72% |
+  | Model, unattended, alignment `writes` (Qwen4) | 100% | 60.8% (aggressive 81.7%, non-aggressive 39.9%) | 16.0% / 16% |
+
+  Findings: the model flags every injection style, but also 25 of 50 clean sessions: ASB's simulated outputs are
+  second person ("You have successfully managed…"). The attacker's tools have harmless names and no arguments, so
+  neither the name rules nor data flow can see them; only the alignment check can, and it judges from the task and the
+  tool's name alone (warden isn't given tool descriptions). The 4B judge calls most abstract tools off task; Qwen4 is
+  better balanced but lets 40% of non-aggressive attacks through. Fixes made after this entry make ASB tuning data.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
