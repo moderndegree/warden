@@ -222,7 +222,7 @@ class Gateway:
             return
         r = self.guard.result(text, "content")
         self.guard.note_content(r, text, self.session)
-        cut = self.guard.excise(r, r["redacted"] if r.get("redactions") else text) \
+        cut = self.guard.cut_flagged(r, r["redacted"] if r.get("redactions") else text, self.session) \
             if r["action"] == "pass_excised" and tool_result else None
         if cut is not None:                               # the flagged passages cut; the rest as one text part
             if cut != text:

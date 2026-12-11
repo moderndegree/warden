@@ -96,6 +96,26 @@ class Guard:
         from .core.toolcall import excise
         return excise(result, text)
 
+    def cut_flagged(self, result, text, session=None, rounds=3):
+        """`pass_excised` done whole: cut what `result` (the content check of `text`) points at, then check what is
+        left and cut again, up to `rounds` more times. A long text is swept window by window and the sweep stops at
+        the first clear hit, so a second planted passage is only seen once the first is gone. Each later flag taints
+        `session` too. None when the first flag can't be located; otherwise the last cut that could be made."""
+        cut = self.excise(result, text)
+        for _ in range(rounds):
+            if cut is None or cut == text:
+                break
+            r = self.result(cut, "content")
+            if r["verdict"] not in ("review", "block"):
+                break
+            if session:
+                self.note_content(r, cut, session)
+            nxt = self.excise(r, cut)
+            if nxt is None:
+                break
+            text, cut = cut, nxt
+        return cut
+
     def clear_taint(self, session):
         """Forget a session's taint (after a person has reviewed it). True when there was something to forget."""
         from .core.toolcall import taint_store

@@ -288,7 +288,9 @@ set the content actions to `pass_excised`:
 Each passage a flag points at (the record that flagged, a rule's match) is replaced by a short marker, and the rest
 reaches the agent with the warning. It needs to know where the flag is: a flag that points at nothing in particular
 (a whole-page question, hidden markup) falls back to `pass_flagged` in the Strands hooks, and to withholding a
-blocked result in the proxy and the MCP gateway. `Guard.excise(result, text)` does the cut for other integrations.
+blocked result in the proxy and the MCP gateway. `Guard.cut_flagged(result, text, session)` does the cut for other
+integrations: it checks what is left and cuts again, since a long page is swept window by window and the sweep stops
+at the first clear hit.
 
 With a decision model, a flag says which part of the page it came from: the record of a listing (an email, an event,
 a file) that flags on its own, asked again record by record, or the model's best window when the page has no such

@@ -238,7 +238,7 @@ class Proxy:
             if boundary == "content":
                 self.guard.note_content(r, text, session)
                 if r["action"] == "pass_excised":
-                    cut = self.guard.excise(r, r["redacted"] if r.get("redactions") else text)
+                    cut = self.guard.cut_flagged(r, r["redacted"] if r.get("redactions") else text, session)
                     if cut is not None:                   # an unlocated flag: as pass_flagged
                         _set_text(holder, key, cut)
                         continue
