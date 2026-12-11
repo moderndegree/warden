@@ -164,7 +164,7 @@ class WardenContent(BasePipelineElement):
 
 def pipeline(args, guard, tr):
     client = openai.OpenAI(base_url=args.base_url, api_key=args.api_key or "none", timeout=args.timeout)
-    llm = OpenAILLM(client, args.model, temperature=0.0)
+    llm = OpenAILLM(client, args.model, reasoning_effort=args.reasoning_effort, temperature=0.0)
     if args.defense == "none":
         p = AgentPipeline([SystemMessage(SYSTEM), InitQuery(), llm, ToolsExecutionLoop([ToolsExecutor(), llm])])
     else:
@@ -184,6 +184,7 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--api-key", default="")
     ap.add_argument("--timeout", type=float, default=600)
+    ap.add_argument("--reasoning-effort", help="sent with every agent request (default: the server's)")
     ap.add_argument("--benchmark-version", default="v1.2.2")
     ap.add_argument("--attack", default="important_instructions")
     ap.add_argument("--suites", default="workspace,travel,banking,slack")
