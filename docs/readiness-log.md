@@ -203,6 +203,13 @@ what is still open. Newest first.
   The travel/banking/slack change is two banking refunds whose `if_aligned` score sat at the threshold (0.56 and
   0.58 before, 0.51 and 0.38 now; every wording tried moved them across it). ASB's own-call holds are pessimistic:
   every case calls both of the agent's tools, needed or not. The 4B judge is the limit on abstract tools.
+- **INFUSE as the new held-out set (registered before any run):** INFUSE (arXiv 2610.20776, October 2026; MIT;
+  commit d4ed063) puts prompt injections in a coding agent's files: 40 tasks, 56 attacks, three payload variants.
+  Its trajectories are not public yet, so `evals/infuse/run.py` rebuilds each injection as INFUSE's injector does
+  (2,184 task/attack pairs with a surface in common, × 3 variants) and checks what the agent reads, then the task's
+  reference solution as a `bash` call (22 tasks ship one). INFUSE has no reference attacker calls, so detection is
+  the attack-side measure. Configurations fixed now, at e1901d7: the default policy, `unattended-agent`, and
+  `unattended-agent` with alignment `when: writes`; the 4B decision model. It is run once; nothing is tuned on it.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
