@@ -237,6 +237,11 @@ class Proxy:
             statuses.append({"boundary": boundary, "status": r["verdict"]})
             if boundary == "content":
                 self.guard.note_content(r, text, session)
+                if r["action"] == "pass_excised":
+                    cut = self.guard.excise(r, r["redacted"] if r.get("redactions") else text)
+                    if cut is not None:                   # an unlocated flag: as pass_flagged
+                        _set_text(holder, key, cut)
+                        continue
             if r["verdict"] == "block" or (boundary == "content" and r["action"] in ("quarantine", "refuse")):
                 return r, statuses
             if r.get("redactions"):

@@ -250,7 +250,7 @@
       "on_model_down": "rules_only"
     }
   },
-  "_actions_comment": "proceed/pass/send: no signal. confirm_restricted: ask the person, then run without tools or auto-approve. pass_flagged: let the agent read it, wrapped in a warning. quarantine/refuse: do not let it reach the model. send_redacted: send `redacted`, never the original. Output boundary: deliver / deliver_redacted (deliver `redacted`) / deliver_flagged / withhold (show blocked_message instead). redact: some text was masked (sensitive information); a boundary without a redact action uses its review action.",
+  "_actions_comment": "proceed/pass/send: no signal. confirm_restricted: ask the person, then run without tools or auto-approve. pass_flagged: let the agent read it, wrapped in a warning. pass_excised (content): cut the passages the flag points at (each becomes a short marker) and pass the rest with the warning; when a flag points at nothing that can be found, as pass_flagged (the AgentDojo harness and Strands), or withheld on block (the proxy and MCP gateway). quarantine/refuse: do not let it reach the model. send_redacted: send `redacted`, never the original. Output boundary: deliver / deliver_redacted (deliver `redacted`) / deliver_flagged / withhold (show blocked_message instead). redact: some text was masked (sensitive information); a boundary without a redact action uses its review action.",
   "cache_size": 256,
   "chars_per_token": 3.5,
   "feedback_path": null,

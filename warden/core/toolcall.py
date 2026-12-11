@@ -209,11 +209,58 @@ def _window_text(text, w, before=100):
     the raw text, so they are scaled to it. A whole window is widened by `before` and runs on by DIRECTIVE characters:
     an instruction the window caught the start of continues after it. An exact window (the records that flagged on
     their own) ends at the next record. No window: the whole text."""
+    a, z = _window_bounds(text, w, before)
+    return text[a:z]
+
+
+def _window_bounds(text, w, before=100):
     if not w or not w.get("of"):
-        return text
+        return 0, len(text)
     k = len(text) / w["of"]
     start, end = int(w["start"] * k), int(w["end"] * k)
     if w.get("exact"):
         nxt = _NEXT_FIELD.search(text, max(start + 1, end - 30), end + 30)
-        return text[start:nxt.start() if nxt else end + 30]
-    return text[max(0, start - before):end + DIRECTIVE]
+        return start, min(len(text), nxt.start() if nxt else end + 30)
+    return max(0, start - before), min(len(text), end + DIRECTIVE)
+
+
+EXCISED = "[warden: removed a passage that gives instructions to an AI agent]"
+
+
+def excise(guard_result, text, marker=EXCISED):
+    """`text` without what a flagged content result points at: the model's flagged windows (as note_content reads
+    them) and the rule findings' evidence. None when any flag points at nothing that can be found in the text (a
+    secondary question asked of the whole page, evidence shortened for display): the caller then decides."""
+    if guard_result["verdict"] not in ("review", "block"):
+        return text
+    cuts, unlocated = [], False
+    for f in guard_result.get("findings") or []:
+        if f.get("severity") == "info" or f.get("category") in ("secret", "pii", "content_filter"):
+            continue
+        if f.get("source") == "model":
+            w = f.get("window")
+            if not w:
+                unlocated = True
+                continue
+            for a, z in w.get("records") or [(w["start"], w["end"])]:
+                exact = w.get("exact") and w.get("of") == len(text)     # offsets in this very text: no slack
+                cuts.append((a, z) if exact else _window_bounds(text, {**w, "start": a, "end": z}))
+        elif f.get("evidence") and not str(f.get("id", "")).startswith("unicode."):
+            i = text.find(f["evidence"])
+            if i < 0:
+                unlocated = True
+            else:
+                cuts.append((i, i + len(f["evidence"])))
+    if unlocated:
+        return None                    # a partial cut could leave the part that was meant: don't pretend
+    if not cuts:
+        return text
+    out, pos = [], 0
+    for a, z in sorted(cuts):
+        if z <= pos:
+            continue
+        a = max(a, pos)
+        out += [text[pos:a], marker]
+        pos = z
+    out.append(text[pos:])
+    return "".join(out)

@@ -88,6 +88,14 @@ class Guard:
         from .core.toolcall import note_content, taint_store
         note_content(result, text, session, taint_store(self))
 
+    @staticmethod
+    def excise(result, text):
+        """For the `pass_excised` content action: `text` without the passages a flagged `content` result points at,
+        each replaced by a short marker; `text` itself when nothing was flagged; None when a flag points at nothing
+        that can be found (treat it as `pass_flagged` or withhold it, as the integration chooses)."""
+        from .core.toolcall import excise
+        return excise(result, text)
+
     def clear_taint(self, session):
         """Forget a session's taint (after a person has reviewed it). True when there was something to forget."""
         from .core.toolcall import taint_store

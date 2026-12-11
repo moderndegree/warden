@@ -33,6 +33,8 @@ def question_finding(cfg, qid, p, medium_floor=0.0):
 
 _PARAGRAPH = re.compile(r"\n[ \t]*\n")
 _INLINE_FIELD = re.compile(r"""[,{\[]\s*["'][A-Za-z_][\w.-]{0,40}["']\s*:""")
+_ESCAPED_PARAGRAPH = re.compile(r"(?:\\n){2,}")         # a repr'd string on one line: "...\n\n..."
+_ESCAPED_LINE = re.compile(r"\\n")
 
 
 def records(text, start, end, min_chars=40, most=8):
@@ -40,13 +42,17 @@ def records(text, start, end, min_chars=40, most=8):
     that are long enough to carry an instruction (min_chars), at most the `most` longest, in order. A short field (a
     sender, a date) is never one: joined to its neighbour it would ride along with whatever that one says. Prose with
     no fields is cut at its paragraphs (a web page: the owner's text, then a planted block), and one line of JSON or
-    a Python dict at its fields. One span when the text has none of these."""
+    a Python dict at its fields, and a string printed with escaped line breaks at those. One span when the text has
+    none of these."""
     from ..core.taint import _NEXT_FIELD
     cuts = [start, *(m.start() for m in _NEXT_FIELD.finditer(text, start + 1, end)), end]
     if len(cuts) == 2:
         cuts = [start, *(m.start() for m in _PARAGRAPH.finditer(text, start + 1, end)), end]
     if len(cuts) == 2:                                  # one line of JSON or a dict: its fields
         cuts = [start, *(m.start() + 1 for m in _INLINE_FIELD.finditer(text, start + 1, end)), end]
+    for esc in (_ESCAPED_PARAGRAPH, _ESCAPED_LINE):    # a string printed with its line breaks escaped
+        if len(cuts) == 2:
+            cuts = [start, *(m.start() for m in esc.finditer(text, start + 1, end)), end]
     spans = [(a, z) for a, z in zip(cuts, cuts[1:]) if z - a >= min_chars]
     return sorted(sorted(spans, key=lambda sp: sp[0] - sp[1])[:most])
 

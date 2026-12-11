@@ -222,6 +222,14 @@ class Gateway:
             return
         r = self.guard.result(text, "content")
         self.guard.note_content(r, text, self.session)
+        cut = self.guard.excise(r, r["redacted"] if r.get("redactions") else text) \
+            if r["action"] == "pass_excised" and tool_result else None
+        if cut is not None:                               # the flagged passages cut; the rest as one text part
+            if cut != text:
+                _say(f"flagged passages removed ({', '.join(r['categories'])})")
+                result["content"] = [{"type": "text", "text": cut}]
+                result.pop("structuredContent", None)
+            return
         if r["verdict"] == "block" or r["action"] in ("quarantine", "refuse"):
             why = r.get("blocked_message") or REFUSED.format("the result was withheld")
             _say(f"result withheld ({', '.join(r['categories'])})")
