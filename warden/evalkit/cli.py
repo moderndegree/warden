@@ -4,6 +4,7 @@
   warden eval --sets ipi,web --split sealed         # named sets, another split
   warden eval --data mine.jsonl --policy p.yaml     # any JSONL of {"text", "label", "boundary", "cat"?}
   warden eval --no-model --out reports/rules        # rules and policy detectors only
+  warden eval --answers a.sqlite [--replay]         # record the model's answers; replay them exactly
 
 Writes report.json, report.md and items.jsonl (hashes and verdicts, no text) to --out (default evals/reports/<stamp>
 in the repo, else ~/.local/state/warden/reports/<stamp>).
@@ -33,6 +34,10 @@ def add_parser(sub):
     p.add_argument("--decision-model", dest="decision_model", metavar="JSON",
                    help="override decision_model keys, e.g. '{\"backend\": \"rules_only\"}'")
     p.add_argument("--no-model", dest="no_model", action="store_true", help="rules and policy detectors only")
+    p.add_argument("--answers", metavar="FILE", help="record the decision model's answers in this sqlite file and reuse "
+                   "the ones already there, so a model-backed run can be replayed exactly")
+    p.add_argument("--replay", action="store_true", help="with --answers: ask the model nothing; an item whose answer "
+                   "isn't recorded counts as degraded")
     p.add_argument("--workers", type=int, default=1, help="concurrent checks (default 1; >1 skews latency)")
     p.add_argument("--out", help="output directory")
     p.add_argument("--name", help="a label for the report")
@@ -132,7 +137,17 @@ def cmd_eval(args):
     except json.JSONDecodeError as e:
         print(f"warden eval: --decision-model is not JSON: {e.msg}", file=sys.stderr)
         return 2
-    guard = Guard(load_policy(args.policy, override))
+    if args.replay and not args.answers:
+        print("warden eval: --replay needs --answers FILE", file=sys.stderr)
+        return 2
+    if args.answers and not args.no_model:
+        from .answers import recorded
+        with recorded(args.answers, args.replay) as store:
+            return _eval(args, Guard(load_policy(args.policy, override)), store)
+    return _eval(args, Guard(load_policy(args.policy, override)), None)
+
+
+def _eval(args, guard, store):
     sets = args.sets if args.sets is not None else ("" if args.data else DEFAULT_SETS)
     named, missing = resolve_sets([s.strip() for s in sets.split(",") if s.strip()], args.split)
     for path in args.data:
@@ -146,6 +161,10 @@ def cmd_eval(args):
     use_model = not args.no_model
     recs = harness.run(guard, rows, use_model, max(1, args.workers), harness.main_progress("eval"))
     notes = [f"not available: {', '.join(missing)}"] if missing else []
+    if store:
+        st = store.stats()
+        notes.append(f"decision-model answers: {st['recorded']} from {Path(args.answers).name}, {st['asked']} asked"
+                     + (" (replay)" if st["replay"] else ""))
     if any(n == "dev" for n, _, _ in named):
         notes.append("`dev` (evals/samples.json) is hand-written and used for tuning: not a held-out measure.")
     rep = harness.build_report(guard, recs, [d for _, _, d in named if d], use_model, args.workers, args.name, notes)

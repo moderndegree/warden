@@ -8,4 +8,5 @@ evals/cache.sqlite
 evals/golden/*.local.*
 evals/.venv-*/
 evals/results/**/items.jsonl
+evals/results/**/answers.sqlite*
 evals/results/ci-*/

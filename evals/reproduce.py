@@ -7,7 +7,8 @@
 `score` runs each pattern's sets through `warden eval` with the packaged policy (warden/defaults/guard.json) and
 writes evals/results/<name>/<pattern>/report.{json,md} (committed) and items.jsonl (hashes and verdicts only; not
 committed). Without --decision-model the run is rules-only, which is deterministic: the same commit and data give
-the same numbers.
+the same numbers. With it, the model's answers are recorded in evals/results/<name>/answers.sqlite (not
+committed); `--replay` scores again from those answers alone.
 
 Sealed splits are scored once per release. Use `--split dev` while working; CI does.
 
@@ -62,6 +63,8 @@ def cmd_score(args):
         cmd = [sys.executable, "-m", "warden", "eval", "--policy", str(POLICY), "--sets", ",".join(p["sets"]),
                "--split", split, "--out", str(RESULTS / name / key), "--name", f"{key}: {p['title']}"]
         cmd += ["--decision-model", args.decision_model] if args.decision_model else ["--no-model"]
+        if args.decision_model:                           # model answers kept beside the report: replay them exactly
+            cmd += ["--answers", str(RESULTS / name / "answers.sqlite")] + (["--replay"] if args.replay else [])
         if run(cmd) != 0:
             return 1
     return 0
@@ -195,6 +198,7 @@ def main():
     p.add_argument("--split", default="dev", choices=["tune", "dev", "sealed"])
     p.add_argument("--decision-model", dest="decision_model")
     p.add_argument("--name")
+    p.add_argument("--replay", action="store_true", help="with --decision-model: reuse the run's recorded answers only")
     p.add_argument("--pattern", help="comma list of pattern keys (default all)")
     p.set_defaults(fn=cmd_score)
     p = sub.add_parser("readme")

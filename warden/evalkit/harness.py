@@ -24,6 +24,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from .. import __version__
 from . import stats
+from .answers import NOT_IDENTITY
 
 FLAG = {"review", "block"}
 # What counts as flagged, per boundary. On `outbound` the job is masking, so a redaction counts.
@@ -206,7 +207,6 @@ def aggregate(recs):
 
 # ---- provenance --------------------------------------------------------------------------------------------------
 
-NOT_IDENTITY = {"timeout_s", "cooldown_s", "api_key_env"}
 
 
 def model_identity(policy):

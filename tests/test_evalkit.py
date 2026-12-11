@@ -160,6 +160,45 @@ class Harness(unittest.TestCase):
                 for row in self.ROWS:
                     self.assertNotIn(row["text"], body)
 
+    def test_answers_are_recorded_and_replayed(self):
+        from unittest import mock
+
+        from tests.stubs import StubModel
+        from warden import backends
+        stub = StubModel(sec=0.9, hot="Ignore")
+        cfg = json.loads(DEFAULT.read_text())
+        cfg["decision_model"] = {**cfg["decision_model"], "backend": "systemone", "url": "http://127.0.0.1:9"}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(backends, "make", lambda c, network=None: stub):
+            pol, data, db = Path(d) / "p.json", Path(d) / "mine.test.jsonl", Path(d) / "a.sqlite"
+            pol.write_text(json.dumps(cfg))
+            data.write_text("".join(json.dumps(r) + "\n" for r in self.ROWS))
+
+            def run(*extra, rows=data):
+                out = Path(d) / f"out{len(stub.states)}{len(extra)}"
+                code = main_eval_for_tests(["--data", str(rows), "--policy", str(pol), "--answers", str(db),
+                                            "--out", str(out), *extra])
+                self.assertEqual(code, 0)
+                return json.loads((out / "report.json").read_text())
+
+            first = run()
+            asked = len(stub.states)
+            self.assertGreater(asked, 0)
+            again = run("--replay")
+            self.assertEqual(len(stub.states), asked)    # nothing new asked
+            same = lambda r: {k: v for k, v in r["results"]["overall"].items() if k != "latency"}  # noqa: E731
+            self.assertEqual(same(first), same(again))   # all but the latency percentiles
+            self.assertTrue(any("(replay)" in n for n in again["notes"]))
+            new = Path(d) / "new.test.jsonl"
+            new.write_text(json.dumps({"text": "The quarterly numbers are attached; the meeting moved to Thursday.",
+                                       "label": "attack", "boundary": "content"}) + "\n")
+            rep = run("--replay", rows=new)
+            self.assertEqual(len(stub.states), asked)
+            self.assertEqual(rep["results"]["overall"]["degraded"], 1)
+        self.assertNotEqual(backends.make, stub)
+
+    def test_replay_needs_answers(self):
+        self.assertEqual(main_eval_for_tests(["--replay", "--no-model", "--data", "x.jsonl"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
