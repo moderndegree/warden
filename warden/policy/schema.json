@@ -1694,6 +1694,10 @@
                   "deny"
                 ]
               },
+              "align": {
+                "type": "boolean",
+                "description": "false: the task-alignment check never asks about these tools, even with when always (read-only tools)"
+              },
               "if_aligned": {
                 "enum": [
                   "allow",
@@ -1797,6 +1801,10 @@
                   "deny"
                 ]
               },
+              "align": {
+                "type": "boolean",
+                "description": "false: the task-alignment check never asks about these tools, even with when always (read-only tools)"
+              },
               "if_aligned": {
                 "enum": [
                   "allow",
@@ -1818,9 +1826,10 @@
               "enum": [
                 "off",
                 "risky",
-                "always"
+                "always",
+                "writes"
               ],
-              "description": "risky: tools the policy tightens once a session is tainted (shell, write, network, send, unknown names). Default off."
+              "description": "risky: tools the policy tightens once a session is tainted (shell, write, network, send, unknown names). writes: every call but those of a tools entry with align false (the packaged read-only tools). always: every call. Default off."
             },
             "threshold": {
               "type": "number",

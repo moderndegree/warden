@@ -26,7 +26,8 @@ Signals, worst wins:
    is a step that task calls for. This catches what the steps above miss: injected text the content check let
    through, or a payload the agent rewrote. A call judged off-task gets `action` (default `ask`: the model alone
    never denies). `when`: `risky` (the tools the policy tightens once a session is tainted: shell, write, network,
-   send, unknown names), `always`, or `off`. When the model fails, `on_model_down` (default `ask`). The arguments
+   send, unknown names), `writes` (every call but those of an entry with `"align": false`: the packaged read-only
+   tools), `always`, or `off`. When the model fails, `on_model_down` (default `ask`). The arguments
    are masked for secrets before the model sees them.
 
     "alignment": {"when": "risky", "threshold": 0.5, "action": "ask", "on_model_down": "ask", "max_task_chars": 2000}
@@ -119,7 +120,10 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None, task
     if aligned is not None:
         out["alignment"] = aligned
     # 5. alignment with the person's task
-    if aligned is None and decision == "allow" and task and str(task).strip() and (al["when"] == "always" or (al["when"] == "risky" and risky)):
+    when = al["when"]
+    asked = (when == "always" or (when == "risky" and risky)
+             or (when == "writes" and (rule is None or rule.get("align", True))))   # read-only entries: "align": false
+    if aligned is None and decision == "allow" and asked and task and str(task).strip():
         score, why = alignment(guard, name, args, str(task), al)
         out["alignment"] = score
         if score is None:

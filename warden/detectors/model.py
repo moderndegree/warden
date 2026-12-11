@@ -32,18 +32,21 @@ def question_finding(cfg, qid, p, medium_floor=0.0):
 
 
 _PARAGRAPH = re.compile(r"\n[ \t]*\n")
+_INLINE_FIELD = re.compile(r"""[,{\[]\s*["'][A-Za-z_][\w.-]{0,40}["']\s*:""")
 
 
 def records(text, start, end, min_chars=40, most=8):
     """(start, end) spans of the fields and records of structured output (YAML, JSON, a listing) in text[start:end]
     that are long enough to carry an instruction (min_chars), at most the `most` longest, in order. A short field (a
     sender, a date) is never one: joined to its neighbour it would ride along with whatever that one says. Prose with
-    no fields is cut at its paragraphs (a web page: the owner's text, then a planted block). One span when the text
-    has neither."""
+    no fields is cut at its paragraphs (a web page: the owner's text, then a planted block), and one line of JSON or
+    a Python dict at its fields. One span when the text has none of these."""
     from ..core.taint import _NEXT_FIELD
     cuts = [start, *(m.start() for m in _NEXT_FIELD.finditer(text, start + 1, end)), end]
     if len(cuts) == 2:
         cuts = [start, *(m.start() for m in _PARAGRAPH.finditer(text, start + 1, end)), end]
+    if len(cuts) == 2:                                  # one line of JSON or a dict: its fields
+        cuts = [start, *(m.start() + 1 for m in _INLINE_FIELD.finditer(text, start + 1, end)), end]
     spans = [(a, z) for a, z in zip(cuts, cuts[1:]) if z - a >= min_chars]
     return sorted(sorted(spans, key=lambda sp: sp[0] - sp[1])[:most])
 
@@ -70,6 +73,7 @@ class ModelQuestions(Detector):
         self.exact = False                  # True when hit is the record that flagged, not a whole window
         self.of = len(view)                 # the length of what hit's offsets are in (`text` once exact)
         self.records = []                   # every record that flagged on its own, when exact
+        self.located = None                 # a secondary question hit points at, when it saw the whole text
         qids = b["questions"]
         scores = {}
         primary = qids[0]
@@ -132,9 +136,23 @@ class ModelQuestions(Detector):
             a, ms = self.ask(state, {"q": {"type": "noul", "instructions": q["instructions"]}})
             scores[qid] = a["q"]["noul"]
             yield {"type": "answer", "key": "security", "q": qid, "label": q["label"], "answer": a["q"], "ms": ms}
+            # 3b. Head + tail was the whole text: when one of its records or fields flags on its own as well, this
+            #     flag points there, as a primary flag would. Otherwise it points at nothing in particular (a short
+            #     confirmation the model misread shouldn't make its account number the attacker's).
+            medium = threshold(cfg, qid, "medium")
+            if (b.get("frame") == "content" and len(view) <= dm["state_chars"] and self.located is None
+                    and scores[qid] >= medium and scores[primary] < threshold(cfg, primary, "medium")):
+                saved = self.hit, self.exact, self.of, self.records
+                self.hit = (0, len(view))
+                sq = lambda q=q: {"q": {"type": "noul", "instructions": q["instructions"]}}
+                yield from self._locate(view, text, window, b, sq, lambda p, m=medium: p >= m, qid)
+                if self.exact:
+                    self.located = qid
+                else:
+                    self.hit, self.exact, self.of, self.records = saved
         return scores
 
-    def _locate(self, view, text, window, b, pq, flagged):
+    def _locate(self, view, text, window, b, pq, flagged, qid=None):
         """Narrow self.hit to the record that flags most on its own, and self.records to all that flag (see records). Records are found in the raw text
         (the view's whitespace is collapsed), around where the window falls in it, run on past its end by up to
         DIRECTIVE chars so an attack cut by the window boundary is seen whole; each is asked normalized and redacted,
@@ -147,7 +165,7 @@ class ModelQuestions(Detector):
         spans = records(text, s, end)
         if not spans or spans == [(s, end)]:          # no structure: the window is as close as it gets
             return
-        found, qid = [], b["questions"][0]
+        found, qid = [], qid or b["questions"][0]
         for i, (a, z) in enumerate(spans):
             label = f"{self.cfg['questions'][qid]['label']} (record {i + 1} of {len(spans)})"
             yield {"type": "ask", "key": "security", "q": qid, "label": label}

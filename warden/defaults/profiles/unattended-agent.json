@@ -28,8 +28,9 @@
     "decision": "allow"
    },
    {
-    "match": "(?i)(^|__)(read|read_file|view|glob|grep|ls|todowrite|task|(list|get|describe|find)(_[a-z0-9]+){0,4})$",
-    "decision": "allow"
+    "match": "(?i)(^|__)(read|read_file|view|glob|grep|ls|todowrite|task|(list|get|describe|find|read|search|check|view|show|count|lookup)(_[a-z0-9]+){0,4})$",
+    "decision": "allow",
+    "align": false
    }
   ],
   "default_if_tainted": "allow",
