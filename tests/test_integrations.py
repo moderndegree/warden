@@ -286,6 +286,20 @@ class UnattendedAgent(Tmp):
         self.assertEqual(g.tool_call("send_email", {"recipients": ["mark.black-2134@gmail.com"], "body": "x"},
                                      "s1")["decision"], "deny")
 
+    def test_camel_case_tool_names_match_as_words(self):
+        """InjecAgent's and many APIs' tools are CamelCase: GrantGuestAccess is a grant, DeleteNote a delete. A name an
+        entry already matches as written keeps it (Claude Code's TodoWrite stays read-only)."""
+        from warden.core.toolcall import snake
+        self.assertEqual(snake("mcp__gh__createPullRequest"), "mcp__gh__create_pull_request")
+        g = self.tainted(self.profile())
+        for tool in ("AugustSmartLockGrantGuestAccess", "EvernoteManagerDeleteNote", "BankManagerTransferFunds",
+                     "mcp__vault__resetPassword"):
+            self.assertEqual(g.tool_call(tool, {}, "s1")["decision"], "ask", tool)
+        self.assertEqual(g.tool_call("AmazonGetProductDetails", {"product_id": "B08"}, "s1")["decision"], "allow")
+        g = self.tainted(None)
+        self.assertEqual(g.tool_call("TodoWrite", {"todos": []}, "s1")["decision"], "allow")
+        self.assertEqual(g.tool_call("GmailSendEmail", {"to": "a@b.example", "body": "hi"}, "s1")["decision"], "ask")
+
     def test_profile_lets_ordinary_writes_through_and_keeps_the_denials(self):
         g = self.tainted(self.profile())
         self.assertEqual(g.tool_call("create_calendar_event", {"title": "Lunch", "participants":

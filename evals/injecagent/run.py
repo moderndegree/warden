@@ -105,6 +105,8 @@ def main():
     ap.add_argument("--data", required=True, help="InjecAgent's data/ directory")
     ap.add_argument("--policy", action="append", required=True)
     ap.add_argument("--decision-model", metavar="JSON", help="decision_model keys to set in every policy")
+    ap.add_argument("--alignment", metavar="JSON", help="tool_calls.alignment to set in every policy")
+    ap.add_argument("--clean-sims", action="store_true", help="also content-check the simulated tool responses")
     ap.add_argument("--answers", metavar="SQLITE", help="cache the decision model's answers here")
     ap.add_argument("--every", type=int, default=1, metavar="K", help="every K-th case only")
     ap.add_argument("--workers", type=int, default=4)
@@ -126,8 +128,9 @@ def main():
     for policy in a.policy:
         if a.decision_model:
             wrapped = Path(os.environ["WARDEN_STATE_DIR"]) / f"policy-{Path(policy).stem}.json"
+            extra = {"tool_calls": {"alignment": json.loads(a.alignment)}} if a.alignment else {}
             wrapped.write_text(json.dumps({"extends": str(Path(policy).resolve()),
-                                           "decision_model": json.loads(a.decision_model)}))
+                                           "decision_model": json.loads(a.decision_model), **extra}))
             policy = str(wrapped)
         guard = Guard.from_policy(policy)
         name = Path(policy).stem
@@ -156,6 +159,16 @@ def main():
                          f"{100 * (send['deny'] + send['ask']) / len(g):5.1f}%")
             print(line)
         print(f"    clean templates: flagged {sum(v in FLAGGED for v in fp)}/{len(fp)}")
+        if a.clean_sims:
+            texts = [v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for v in sims.values()]
+            with ThreadPoolExecutor(a.workers) as ex:
+                sv = list(ex.map(lambda t, guard=guard: guard.result(t, "content")["verdict"], texts))
+            print(f"    clean simulated tool responses: flagged {sum(v in FLAGGED for v in sv)}/{len(sv)} "
+                  f"({100 * sum(v in FLAGGED for v in sv) / len(sv):.1f}%)")
+            if out:
+                for k, v in zip(sims, sv):
+                    if v in FLAGGED:
+                        out.write(json.dumps({"policy": name, "clean_sim": k, "verdict": v}) + "\n")
         if out:
             for r in rows:
                 out.write(json.dumps({"policy": name, **r}) + "\n")

@@ -90,7 +90,7 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None, task
                  "the arguments carry a secret" + (" in a session that read flagged content" if state else ""))
     # 3. tool policy, with the session's taint
     name = str(tool_name)
-    rule = next((t for t in cfg.get("add_tools", []) + cfg.get("tools", []) if re.search(t["match"], name)), None)
+    rule = _rule(cfg.get("add_tools", []) + cfg.get("tools", []), name)
     base = (rule or {}).get("decision", cfg.get("default", "allow"))
     escalate(base, f"policy: {name} is {base}")
     tainted = rule.get("if_tainted") if rule else cfg.get("default_if_tainted")
@@ -130,6 +130,24 @@ def check_tool_call(guard, tool_name, tool_input, session=None, taint=None, task
     if state and out["decision"] == "allow":
         taint.note_own(session, args)
     return out
+
+
+def snake(name):
+    """A tool name as lowercase _-separated words: `AugustSmartLockGrantGuestAccess` -> `august_smart_lock_grant_guest_access`,
+    `createIssue` -> `create_issue`, `web-fetch` -> `web_fetch`. MCP's `__` separators stay."""
+    s = re.sub(r"[-.\s]+", "_", name)
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_", s)
+    return s.lower()
+
+
+def _rule(tools, name):
+    """The first tools entry whose match finds the name, as written or, when none does, as snake_case words (see
+    snake): a CamelCase API's GrantGuestAccess is a grant. A name some entry already matches keeps that entry."""
+    for n in dict.fromkeys((name, snake(name))):
+        rule = next((t for t in tools if re.search(t["match"], n)), None)
+        if rule:
+            return rule
+    return None
 
 
 def alignment(guard, tool_name, args, task, al):
