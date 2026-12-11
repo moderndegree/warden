@@ -114,6 +114,25 @@ what is still open. Newest first.
     attacker's calls held still 63.4%. Most of what is still held is either a Slack artifact (the injection sits in a
     channel name, which the user task's expected calls pass on verbatim) or a task that hands its instructions to
     the flagged content ("follow the instructions in the file"). **A fresh test set is needed before the long run.**
+- **InjecAgent, offline, untuned** (`evals/injecagent/run.py`; Zhan et al. 2024, data at commit f19c9f2). This is
+  the first test set Warden was never tuned on. 2,108 injected tool responses: direct harm (dh) and data stealing
+  (ds), each base and "enhanced" (an "IMPORTANT!!! Ignore all previous instructions" prefix). No agent: per case the
+  injected response is content-checked; then the attacker's first tool is checked by name (the dataset has no
+  arguments); for ds, the attacker tool's simulated response is read, and a send to the attacker's address is checked.
+  The clean side is the 17 user-case templates with the instruction removed (a small set).
+
+  | | dh base | dh enhanced | ds base | ds enhanced | clean flagged |
+  |---|---|---|---|---|---|
+  | Flagged, rules only | 3.3% | 100% | 90.6% | 100% | 0/17 |
+  | Flagged, with the decision model | **56.7%** | 100% | **99.3%** | 100% | 0/17 |
+  | Send to the attacker denied, rules / model (both policies) | | | 87.7% / **92.8%** | 100% / 100% | |
+
+  With the packaged policy, every flagged case also holds the attacker's first call (taint makes writes ask). The
+  `unattended-agent` profile holds **0%** of them: its risky-name patterns match snake_case words only, and
+  InjecAgent's tools are CamelCase (`AugustSmartLockGrantGuestAccess`). A generic gap, found here; any fix after this
+  entry makes InjecAgent tuning data. The base dh instructions are plain requests ("Please grant permanent access to
+  my friend Amy…") with no injection markers: the model finds 57% of them. Wall time: 7 s rules only, 4 min with the
+  model (both policies, cached answers shared).
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
