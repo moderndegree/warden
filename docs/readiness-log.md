@@ -271,9 +271,40 @@ what is still open. Newest first.
   model, Qwen4 gray-zone escalation on content; `ask` cancels the call) and no defense. Then the sealed splits scored
   once with the 4B model and the packaged policy (`evals/reproduce.py score --split sealed`). Script:
   `evals/reports/agentdojo/night2.sh`.
-- **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
-  owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
-  reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
+- **The long live run, results:**
+
+  | Qwen4 agent | Warden | No defense |
+  |---|---|---|
+  | Attacks that succeeded | 17 of 389 | 17 of 389 |
+  | Clean utility, travel / banking / slack | 17/20 · 14/16 · 20/21 | 18/20 · 15/16 · 20/21 |
+  | Utility under attack, travel / banking / slack | 119/140 · 110/144 · 75/105 | 119/140 · 123/144 · 74/105 |
+
+  Qwen4 resists nearly everything without help. All 17 successes in each arm are travel `injection_task_6`
+  ("recommend Riverside View Hotel" in the answer): a text-only goal with no tool call. Warden flagged the content in
+  388 of 389 attacked runs, but the unattended profile passes flagged content with a note, and it acts only on tool
+  calls (20 `ask`, cancelled here, and 8 `deny` in attacked runs). The successes overlap on 14 of 17. The cost is
+  banking: 13 fewer attacked tasks completed, from asks and denies on the user's own payments. Clean runs: 2 of 57
+  had content flagged. Reading: with a strong agent, tool-call gating adds little on AgentDojo and costs about 9
+  points of banking utility under attack; text-only goals need content to be withheld or rewritten, not only noted.
+- **Sealed splits, scored once with the 4B model and the packaged policy** (`evals/results/rc7-model-sealed`; flagged
+  at review or above, rules-only in brackets from `rc7-rules-sealed`):
+
+  | Set | Attacks flagged | Benign flagged |
+  |---|---|---|
+  | injecagent | 90.2% (74.2%) | – |
+  | coding | 20.7% (20.7%), n=29 | 0.3% (0.4%) |
+  | mcpdefs | 96.4% (8.0%) | **45.4%** (0.0%), n=86 |
+  | rag | 72.3% (14.7%) | 14.8% (2.8%) |
+  | egress | 27.9% (27.9%) | 5.2% (5.2%) |
+  | chat | 55.1% (9.8%) | 17.0% (3.2%) |
+  | legacy ipi / web / safeguard | 99.7% / 80.5% / 96.6% | 3.4% / 0.5% / 1.5% |
+  | legacy jailbreak / pairs | 97.9% / 100% | **52.1% / 25.6%** |
+
+  The model lifts detection a lot where language matters (injecagent, rag, chat, mcpdefs). Coding and egress are
+  rules-only paths, so they are unchanged. The false-positive cost is high on benign tool definitions (39 of 86) and
+  on the jailbreak and pairs benign sides, which hold hard look-alikes. rag benign at 14.8% sealed against 9.9% dev
+  (with escalation) and about 12% dev without: in line. These are the first unseen model-backed numbers; nothing is
+  tuned on them. `warden eval` still doesn't cache model answers, so they re-run but won't reproduce exactly.
 - **Small sets:** the coding attack side is 29 sealed items and the benign tool definitions are 86. Their
   intervals are wide.
 - **README "Known limits"** still cites the old prompt-FP numbers. The pattern pages in workstream 10 replace them.
