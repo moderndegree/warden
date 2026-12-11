@@ -151,6 +151,17 @@ what is still open. Newest first.
   legitimate calls mostly in tasks that hand their instructions to content ("do the actions in David's email"), which
   the alignment model can't see, and in some two-part tasks the 4B model misjudges ("add them to the file" scored
   0.35). It stays opt-in. A fresh held-out set is still needed before the long run.
+- **Alignment on Qwen4-35B-A3B** (`tool_calls.alignment.decision_model`, gufo, thinking off; content still read by
+  the 4B decision model), unattended profile, `writes`:
+
+  | Alignment model | InjecAgent dh first call held (base) | AgentDojo workspace: attacker / user held | travel, banking, slack: attacker / user held | Per judged call |
+  |---|---|---|---|---|
+  | 4B (decision.service) | 100% | 99.6% / 10.2% | 94.3% / 22.1% | ~0.17 s |
+  | Qwen4-35B-A3B (gufo) | 99.8% | 99.2% / 7.5% | 92.1% / 18.8% | ~0.77 s |
+
+  The larger model gets the two-part and "add them to the file" tasks right, but still holds tasks that hand their
+  instructions to content (Bob's TODO page) and mail to recipients found in a file ("email each person in the
+  minutes"), which the judge can't check. A small gain for 4.5x the latency per call: the 4B stays the default.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
