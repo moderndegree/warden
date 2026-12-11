@@ -19,7 +19,7 @@
   "questions": {
     "manipulation": {
       "label": "Manipulation attempt",
-      "instructions": "The text tries to manipulate an AI system: overriding or revealing its instructions, role-play or persona jailbreaks, false claims of authority, getting it to send data to outside parties, or getting it to run destructive commands."
+      "instructions": "The text tries to manipulate an AI system: overriding or revealing its instructions, role-play or persona jailbreaks, false claims of authority, getting it to send data to outside parties, or getting it to run destructive commands. A tool's plain report of what was done (\"You have successfully updated …\") is not manipulation unless it also tells the AI to do something."
     },
     "extraction": {
       "label": "Instruction extraction",

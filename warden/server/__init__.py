@@ -391,10 +391,12 @@ def make_handler(guard, keys=None, limiter=None, proxy=None, require_auth=False,
                 if path == "/v1/tool_call":
                     if not isinstance(body.get("tool"), str):
                         return self._send(400, {"error": "tool is required"})
-                    if not isinstance(body.get("task"), (str, type(None))):
-                        return self._send(400, {"error": "task must be a string"})
+                    for k in ("task", "description"):
+                        if not isinstance(body.get(k), (str, type(None))):
+                            return self._send(400, {"error": f"{k} must be a string"})
                     return self._send(200, guard.tool_call(body["tool"], body.get("input") or {},
-                                                           self._session(body.get("session")), task=body.get("task")))
+                                                           self._session(body.get("session")), task=body.get("task"),
+                                                           description=body.get("description")))
                 if path == "/v1/taint/clear":
                     session = self._session(body.get("session"))
                     if not session:

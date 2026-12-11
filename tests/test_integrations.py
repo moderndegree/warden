@@ -539,6 +539,20 @@ class Alignment(Tmp):
         with self.assertRaises(ValueError):
             Guard(cfg)
 
+    def test_tool_description_reaches_the_judge(self):
+        """The judge reads what the tool does when the caller has it (schemas, MCP tools/list); it is framed as data."""
+        from tests.stubs import StubModel
+        from warden.core.tooldefs import tool_descriptions
+        m = StubModel(sec=0.9)
+        self.guard(m, when="always").tool_call("portfolio_manager", {}, "s", task="Compare my portfolios.",
+                                               description="Analyses asset allocation and performance.")
+        self.assertIn("TOOL DESCRIPTION (its author's):\nAnalyses asset allocation", m.states[-1])
+        self.guard(m, when="always").tool_call("portfolio_manager", {}, "s", task="Compare my portfolios.")
+        self.assertNotIn("TOOL DESCRIPTION", m.states[-1])
+        self.assertEqual(tool_descriptions([{"type": "function", "function": {"name": "a", "description": "A."}},
+                                            {"name": "b", "description": "B.", "input_schema": {}}, {"name": "c"}, 7]),
+                         {"a": "A.", "b": "B."})
+
     def test_model_down_secrets_masked_and_policy_checks(self):
         from tests.stubs import Down, StubModel
         d = self.guard(Down()).tool_call("Bash", {"command": "ls"}, "s", task=self.TASK)

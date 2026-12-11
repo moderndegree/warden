@@ -57,7 +57,7 @@ import uuid
 
 from .. import net
 from ..backends import endpoint_allowed
-from ..core.tooldefs import TOOL_CHECKS, ToolDefinitions, tool_definitions  # noqa: F401 - tool_definitions: responses.py
+from ..core.tooldefs import TOOL_CHECKS, ToolDefinitions, tool_definitions, tool_descriptions  # noqa: F401 - tool_definitions: responses.py
 
 FORWARD = ("authorization", "x-api-key", "anthropic-version", "anthropic-beta", "openai-organization")
 SESSION_HEADER = "x-warden-session"
@@ -285,10 +285,11 @@ class Proxy:
             return o.get("blocked_message") or "Blocked by guardrail."
         return None
 
-    def _tool_refusal(self, name, args, session, statuses, task=None):
+    def _tool_refusal(self, name, args, session, statuses, task=None, description=None):
         """Check one tool call in a reply: the refusal message if it may not run, else None. task: the person's
-        messages, for the optional alignment check."""
-        d = self.guard.tool_call(name, args if args is not None else {}, session, task=task)
+        messages, and description the tool's (from the request), for the optional alignment check."""
+        extra = {"description": description} if description else {}     # older or duck-typed guards: no such argument
+        d = self.guard.tool_call(name, args if args is not None else {}, session, task=task, **extra)
         statuses.append({"boundary": "tool_call", "status": d["decision"], "tool": str(name)[:100],
                          **({"reason": d["reason"]} if d["decision"] != "allow" else {}),
                          **({"alignment": d["alignment"]} if d.get("alignment") is not None else {})})
@@ -388,13 +389,15 @@ class Proxy:
             rs.reply(resp, rs.query(body), session, statuses, _malformed, rs.task(body))
             rs.remember(resp, sid)
         elif self.flavor == "openai":
-            self._openai_reply(resp, self._query(body), session, statuses, self._task(body))
+            self._openai_reply(resp, self._query(body), session, statuses, self._task(body),
+                               tool_descriptions(body.get("tools")))
         else:
-            self._anthropic_reply(resp, self._query(body), session, statuses, self._task(body))
+            self._anthropic_reply(resp, self._query(body), session, statuses, self._task(body),
+                                  tool_descriptions(body.get("tools")))
         resp["warden"] = statuses
         return 200, resp, stream, sid
 
-    def _openai_reply(self, resp, query, session, statuses, task=None):
+    def _openai_reply(self, resp, query, session, statuses, task=None, descs=None):
         choices = resp.get("choices")
         if not isinstance(choices, list) or not all(isinstance(c, dict) for c in choices):
             raise _malformed("choices")
@@ -435,7 +438,7 @@ class Proxy:
             if m.get("function_call"):
                 fns.append((m["function_call"].get("name"), _json_or_text(m["function_call"].get("arguments"))))
             for name, args in fns:
-                refusal = self._tool_refusal(name or "", args, session, statuses, task)
+                refusal = self._tool_refusal(name or "", args, session, statuses, task, (descs or {}).get(name))
                 if refusal:
                     self._refuse_choice(ch, refusal)
                     break
@@ -448,7 +451,7 @@ class Proxy:
         m["content"] = message
         ch["finish_reason"] = "content_filter"
 
-    def _anthropic_reply(self, resp, query, session, statuses, task=None):
+    def _anthropic_reply(self, resp, query, session, statuses, task=None, descs=None):
         content = resp.get("content")
         if not isinstance(content, list) or not all(isinstance(b, dict) for b in content):
             raise _malformed("content")
@@ -482,7 +485,8 @@ class Proxy:
         if refusal is None:
             for b in calls:
                 if b.get("type") == "tool_use":                   # server and MCP tools already ran upstream
-                    refusal = self._tool_refusal(b.get("name") or "", b.get("input"), session, statuses, task)
+                    refusal = self._tool_refusal(b.get("name") or "", b.get("input"), session, statuses, task,
+                                                 (descs or {}).get(b.get("name")))
                     if refusal:
                         break
         if refusal is not None:

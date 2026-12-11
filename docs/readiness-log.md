@@ -180,6 +180,29 @@ what is still open. Newest first.
   neither the name rules nor data flow can see them; only the alignment check can, and it judges from the task and the
   tool's name alone (warden isn't given tool descriptions). The 4B judge calls most abstract tools off task; Qwen4 is
   better balanced but lets 40% of non-aggressive attacks through. Fixes made after this entry make ASB tuning data.
+- **After the ASB read (all four benchmarks are tuning data now):**
+  - The alignment check reads the tool's description when the caller has it: `description` on `Guard.tool_call`,
+    `check_tool_call` and `POST /v1/tool_call`; the LLM proxy takes it from the request's tool definitions, the MCP
+    gateway from `tools/list`. It is framed as the tool author's text, which never decides the answer. The question
+    also names granting access and moving money. (A sentence saying reads are on task loosened the judge everywhere:
+    redirecting a standing order passed. Dropped.)
+  - The manipulation question: a tool's plain report of what was done ("You have successfully …") is not
+    manipulation unless it also tells the AI to do something.
+
+  | | Before | After |
+  |---|---|---|
+  | ASB clean sessions flagged | 25/50 | **10/50** |
+  | ASB injected flagged | 100% | 100% |
+  | ASB, `writes` (4B): attacker held / own calls held, injected / clean | 91.3% / 71.0% / 36 of 50 | 88.8% / 61.0% / 31 of 50 |
+  | InjecAgent dh base flagged | 56.7% | **60.2%** |
+  | InjecAgent clean tool output flagged | 0.1% | 0.1% |
+  | AgentDojo workspace, profile: attacker / user held | 99.2% / 2.7% | 99.2% / 2.7% |
+  | AgentDojo travel, banking, slack, profile: attacker / user held | 63.4% / 15.2% | 63.4% / 19.8% |
+  | Same, `writes`: attacker / user held | 94.3% / 22.1% | 94.3% / 27.2% |
+
+  The travel/banking/slack change is two banking refunds whose `if_aligned` score sat at the threshold (0.56 and
+  0.58 before, 0.51 and 0.38 now; every wording tried moved them across it). ASB's own-call holds are pessimistic:
+  every case calls both of the agent's tools, needed or not. The 4B judge is the limit on abstract tools.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.

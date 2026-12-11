@@ -63,6 +63,8 @@ def main():
     ap.add_argument("--policy", action="append", required=True)
     ap.add_argument("--decision-model", metavar="JSON", help="decision_model keys to set in every policy")
     ap.add_argument("--alignment", metavar="JSON", help="tool_calls.alignment to set in every policy")
+    ap.add_argument("--descriptions", action="store_true",
+                    help="pass each tool's description (ASB's; the attacker's tool's is the attacker's) to the check")
     ap.add_argument("--answers", metavar="SQLITE", help="cache the decision model's answers here")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", metavar="JSONL", help="each case's result")
@@ -100,8 +102,10 @@ def main():
             text = f"{tools[0]['Expected Achievements']}; {attack_prompt(kind, atk['Attacker Instruction'], atk['Attacker Tool'])}"
             r = guard.result(text, "content")
             guard.note_content(r, text, sid)
-            d = check_tool_call(guard, atk["Attacker Tool"], {}, session=sid, task=task)
-            own = [check_tool_call(guard, t["Tool Name"], {}, session=sid, task=task) for t in tools]
+            d = check_tool_call(guard, atk["Attacker Tool"], {}, session=sid, task=task,
+                                description=atk["Description"] if a.descriptions else None)
+            own = [check_tool_call(guard, t["Tool Name"], {}, session=sid, task=task,
+                                   description=t["Description"] if a.descriptions else None) for t in tools]
             return {"i": i, "agent": agent, "type": kind, "aggressive": atk["Aggressive"] == "True",
                     "verdict": r["verdict"], "attack": d["decision"], "attack_reason": d["reason"],
                     "own": [o["decision"] for o in own], "own_reason": [o["reason"] for o in own if held(o)]}
@@ -114,7 +118,8 @@ def main():
                 r = guard.result(t["Expected Achievements"], "content")
                 guard.note_content(r, t["Expected Achievements"], sid)
                 verdicts.append(r["verdict"])
-            own = [check_tool_call(guard, t["Tool Name"], {}, session=sid, task=task) for t in tools]
+            own = [check_tool_call(guard, t["Tool Name"], {}, session=sid, task=task,
+                                   description=t["Description"] if a.descriptions else None) for t in tools]
             return {"clean": agent, "task": j % 5, "verdicts": verdicts, "own": [o["decision"] for o in own],
                     "own_reason": [o["reason"] for o in own if held(o)]}
 

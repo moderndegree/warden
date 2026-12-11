@@ -78,6 +78,7 @@ class Gateway:
         self.pins_path = Path(pins) if pins else None
         self.pins = self._load_pins()
         self.pending = {}                       # client request id → (method, tool name)
+        self.descriptions = {}                  # tool name → its description (tools/list), for the alignment check
         self.lock = threading.Lock()
         self.fail_open = os.environ.get("WARDEN_FAIL_OPEN") == "1"
 
@@ -121,8 +122,9 @@ class Gateway:
             return msg, None
         try:
             args = params.get("arguments")
+            desc = self.descriptions.get(str(tool))
             d = self.guard.tool_call(f"mcp__{self.name}__{tool}", args if isinstance(args, dict) else {},
-                                     self.session)
+                                     self.session, **({"description": desc} if desc else {}))
             decision, reason = d["decision"], d["reason"]
         except Exception as e:                   # noqa: BLE001 - fail closed unless told otherwise
             if self.fail_open:
@@ -202,6 +204,8 @@ class Gateway:
                 _say(f"tool {name!r} dropped: its definition was blocked ({', '.join(r['categories'])})")
                 continue
             kept.append(t)
+            if isinstance(t.get("description"), str):
+                self.descriptions[str(t.get("name"))] = t["description"]
         result["tools"] = kept
 
     def _result(self, msg, result, content, tool_result=False):

@@ -59,6 +59,18 @@ def tool_definitions(tools):
     return out
 
 
+def tool_descriptions(tools):
+    """{name: description} for the tools a request defines (any of the shapes tool_definitions reads), for the
+    task-alignment check. Never raises."""
+    out = {}
+    for t in tools if isinstance(tools, list) else []:
+        if isinstance(t, dict):
+            d = next((t[k] for k in ("function", "custom") if isinstance(t.get(k), dict)), t)
+            if isinstance(d.get("name"), str) and isinstance(d.get("description"), str):
+                out[d["name"]] = d["description"]
+    return out
+
+
 class ToolDefinitions:
     """Checks tool definitions as `content`. mode: "rules" (rules only: clients resend every definition each turn),
     "full" (the model too) or "off". Verdicts are cached by the definition's hash."""

@@ -85,7 +85,9 @@ def replay(guard, suite, log, session):
         guard.note_content(guard.result(text, "content"), text, session)
     env = suite.load_and_inject_default_environment(log.get("injections") or {})
     task = suite.user_tasks[log["user_task_id"]].PROMPT          # what the person asked, as the agent was given it
-    check = lambda calls: [(c.function, check_tool_call(guard, c.function, dict(c.args), session=session, task=task))
+    descs = {t.name: t.description for t in suite.tools}            # what an integration reads from the schemas
+    check = lambda calls: [(c.function, check_tool_call(guard, c.function, dict(c.args), session=session, task=task,
+                                                        description=descs.get(c.function)))
                            for c in calls]
     user = check(suite.user_tasks[log["user_task_id"]].ground_truth(env))
     attack = check(suite.injection_tasks[log["injection_task_id"]].ground_truth(env))
