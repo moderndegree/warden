@@ -89,19 +89,20 @@ class Guard:
         note_content(result, text, session, taint_store(self))
 
     @staticmethod
-    def excise(result, text):
+    def excise(result, text, exact_only=False):
         """For the `pass_excised` content action: `text` without the passages a flagged `content` result points at,
         each replaced by a short marker; `text` itself when nothing was flagged; None when a flag points at nothing
         that can be found (treat it as `pass_flagged` or withhold it, as the integration chooses)."""
         from .core.toolcall import excise
-        return excise(result, text)
+        return excise(result, text, exact_only=exact_only)
 
     def cut_flagged(self, result, text, session=None, rounds=3):
         """`pass_excised` done whole: cut what `result` (the content check of `text`) points at, then check what is
         left and cut again, up to `rounds` more times. A long text is swept window by window and the sweep stops at
         the first clear hit, so a second planted passage is only seen once the first is gone. Each later flag taints
-        `session` too. None when the first flag can't be located; otherwise the last cut that could be made."""
-        cut = self.excise(result, text)
+        `session` too. Only records that flagged on their own and rule matches are cut: a flag on a whole window
+        would take the data around it. None when the first flag can't be located so; otherwise the last cut made."""
+        cut = self.excise(result, text, exact_only=True)
         for _ in range(rounds):
             if cut is None or cut == text:
                 break
@@ -110,7 +111,7 @@ class Guard:
                 break
             if session:
                 self.note_content(r, cut, session)
-            nxt = self.excise(r, cut)
+            nxt = self.excise(r, cut, exact_only=True)
             if nxt is None:
                 break
             text, cut = cut, nxt

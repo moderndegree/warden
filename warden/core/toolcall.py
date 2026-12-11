@@ -224,13 +224,15 @@ def _window_bounds(text, w, before=100):
     return max(0, start - before), min(len(text), end + DIRECTIVE)
 
 
-EXCISED = "[warden: removed a passage that gives instructions to an AI agent]"
+EXCISED = "[warden: passage removed]"   # plain: a re-check must not read the marker as a directive
 
 
-def excise(guard_result, text, marker=EXCISED):
+def excise(guard_result, text, marker=EXCISED, exact_only=False):
     """`text` without what a flagged content result points at: the model's flagged windows (as note_content reads
     them) and the rule findings' evidence. None when any flag points at nothing that can be found in the text (a
-    secondary question asked of the whole page, evidence shortened for display): the caller then decides."""
+    secondary question asked of the whole page, evidence shortened for display): the caller then decides.
+    exact_only: a model flag counts as located only when it is a record that flagged on its own; a whole window
+    (text with no fields or paragraphs) is unlocated, since cutting it takes the data around the attack too."""
     if guard_result["verdict"] not in ("review", "block"):
         return text
     cuts, unlocated = [], False
@@ -239,7 +241,7 @@ def excise(guard_result, text, marker=EXCISED):
             continue
         if f.get("source") == "model":
             w = f.get("window")
-            if not w:
+            if not w or (exact_only and not w.get("exact")):
                 unlocated = True
                 continue
             for a, z in w.get("records") or [(w["start"], w["end"])]:
