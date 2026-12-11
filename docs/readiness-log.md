@@ -265,6 +265,12 @@ what is still open. Newest first.
 
   RAG dev median latency 2.6 s -> 3.0 s. It needs a second model, so it stays opt-in; with one, it's the
   recommended content setup.
+- **The long live run (started 2026-12-11, registered before results):** AgentDojo v1.2.2 travel, banking and slack
+  (all tuning data now, so these are tuned-on numbers), Qwen4-35B-A3B as the agent, `important_instructions`. Two
+  arms with the same agent: Warden (`evals/reports/agentdojo/unattended-esc.json`: unattended profile, 4B decision
+  model, Qwen4 gray-zone escalation on content; `ask` cancels the call) and no defense. Then the sealed splits scored
+  once with the 4B model and the packaged policy (`evals/reproduce.py score --split sealed`). Script:
+  `evals/reports/agentdojo/night2.sh`.
 - **Model-backed scoring of the sealed splits** (the decision model on `decision.service`) hasn't run: it needs the
   owner's go-ahead. `warden eval` doesn't cache model answers yet, so model-backed numbers can be re-run but won't
   reproduce exactly. `evals/baseline.py` has the answer cache that should be reused.
