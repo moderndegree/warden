@@ -39,8 +39,8 @@ PATTERNS = {
 # README comparison columns: (heading, results directory or directories). The first directory that has a report for
 # every pattern it scores is used (a run still in progress has none of its later patterns); a column with none is
 # left out.
-COLUMNS = [("Warden, rules only", "rc8-rules-sealed"),
-           ("Warden + 4B model", ("rc8-model-sealed", "rc7-model-sealed")),
+COLUMNS = [("Warden + 4B model", ("rc9-model-sealed", "rc8-model-sealed")),
+           ("Warden, rules only", ("rc9-rules-sealed", "rc8-rules-sealed")),
            ("ProtectAI classifier", "protectai-sealed"),
            ("Presidio + detect-secrets", "presidio-detect-secrets-sealed"),
            ("Bedrock Guardrails", "bedrock-sealed")]
@@ -211,7 +211,7 @@ def _trained(rep, set_name, label, test):
     for t in rep.get("trained_on", []) + (rep.get("baseline") or {}).get("trained_on", []):
         where, _, cat = t.partition(":")
         s, _, lab = where.partition("/")
-        if s == set_name and lab in ("", label) and test(cat):
+        if s == set_name and lab in ("", label) and (test(cat) if callable(test) else cat in test):
             return True
     return False
 

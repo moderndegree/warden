@@ -424,3 +424,27 @@ The user ruled out AWS spend, so Bedrock isn't measured. Instead:
   real tool definitions flagged (rc7, before `poisoned_tool`: 96.4% / 45.3%). That change was prompted by rc7's
   sealed false-positive number, though tuned on tune and checked on dev (92.7% / 0.0%), so the sealed MCPTox number
   is slightly less independent than the others. Other rows are within the intervals of rc7's.
+
+## Narrowing to agents and MCP; secret formats; 0.1.0rc9 (2026-12-12)
+
+The comparison showed where warden earns its place: injections in what agents read, poisoned MCP tool definitions,
+and tool-call control after a flagged read. It isn't the best choice for chat-only apps (a free classifier flags a
+third as many harmless prompts), content moderation or shell sandboxing. The README now says so and recommends a
+local decision model, since rules alone miss most injections written in ordinary language.
+
+The cheap gap was secret masking (36% of secret values on sealed). `tools/gen_secret_formats.py` now generates
+213 of gitleaks v8.30.1's 222 rules into `warden/detectors/secret_formats.py`:
+- Go-to-Python translation: POSIX classes, `\z` (which would have failed on Python 3.11), mid-pattern `(?i)`.
+- The lazy `[\w.-]{0,50}?` lead-in is dropped (about 50 steps per character on long word runs, and it never
+  touches the secret group). Rules still super-linear on adversarial input (the two curl rules) are skipped by
+  measurement; a test holds the kept ones to linear time on runs of their own keywords.
+- Any backslash escape may end a secret, so a key inside JSON-in-JSON tool arguments matches (sampled tool calls
+  carrying a key: 137 → 188 of 213 held).
+- Developed on egress tune (secret values masked 150 → 398 of 408), checked once on dev (items detected 27% →
+  56%, false alarms 5.7% unchanged). False alarms were unchanged on every other tune set.
+
+The egress secrets are generated from gitleaks' rules, so that row is no longer held out for warden: reports now
+carry `trained_on` and the README marks it †. The clean-file false-alarm row is real code and config.
+
+rc9 on sealed (scored once; the model run reused rc8's recorded answers for unchanged questions): secrets masked
+96% (rc8 36%), clean files touched 5.0% (unchanged), IDs 41% (unchanged). Every other row is within a point of rc8.

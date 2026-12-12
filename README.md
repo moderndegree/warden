@@ -1,90 +1,97 @@
 # warden
 
-Self-hosted guardrails for AI agents and LLM apps.
+Self-hosted guardrails for AI agents and MCP servers.
 
-Warden checks text where it crosses a boundary: what a person types, what an agent reads (web pages, files, email,
-tool output), the tool calls an agent is about to make, what a model replies, and what leaves for a cloud API. Each
-check returns allow, mask, ask or block, plus a masked copy when something has to be removed.
+An agent reads text it didn't write (web pages, files, email, tool results, MCP tool definitions) and then acts on
+it. Warden checks what the agent reads for planted instructions, and checks each tool call before it runs. After a
+flagged read, a call that reuses the attacker's URL, address, path or command is denied, and risky calls (shell,
+delete, pay) wait for approval. It also masks secrets and ID numbers before text leaves for a cloud model.
 
-It runs on your machine with no model and one dependency (PyYAML). Python 3.11+, Apache-2.0. Adding a small local
-model makes it much better at catching injections; see [Evidence](#evidence).
+Run it with a small local model. Rules alone catch only blatant attacks; the model is what catches injections
+written in ordinary language (see [Evidence](#evidence)). Python 3.11+, one dependency (PyYAML), Apache-2.0.
 
 ## What it does for you
 
-- **Stops prompt injection from steering an agent.** Instructions planted in a page, file, email or tool result
-  are flagged before the agent acts on them. The session is then marked: a later tool call that reuses the
-  attacker's URL, address, path or command is denied, and risky calls (shell, delete, pay) wait for approval.
-- **Guards MCP servers you didn't write.** `warden mcp-proxy` sits in front of any stdio MCP server and checks tool
-  definitions, calls and results, with no client or server changes.
-- **Keeps secrets and personal data from leaving.** The common secret formats (cloud and AI-provider keys, Git
-  tokens, private keys, JWTs) and identifiers such as SSNs, card numbers and IBANs are masked before text goes to a
-  cloud model or out in a reply. It doesn't know every format: see the masking rows in [Evidence](#evidence).
-- **Flags jailbreaks and injections typed into chat**, and answers with a blocked message you choose.
-- **Adds content filters if you want them** (hate, violence, self-harm and others) through a safety model you run,
-  such as Qwen3Guard.
+- **Catches injections in what an agent reads.** With a 4B local model, on held-out data: 64% of hijack
+  instructions planted in email, tables and code, 94% of payloads hidden in documents, and 80% of plain injections
+  in tool output.
+- **Guards MCP servers you didn't write.** `warden mcp-proxy` sits in front of any stdio MCP server and checks its
+  tool definitions, calls and results, with no client or server changes. It flags 80% of poisoned tool definitions
+  and none of the 86 real ones tested.
+- **Controls the tool calls that follow.** A session that read flagged content is marked. Calls that repeat the
+  attacker's data are denied; shell, destructive and money-moving calls are held. `{"extends":
+  "unattended-agent"}` sets this up for agents with nobody to approve.
+- **Keeps secrets from leaving.** It masks warden's own key formats plus 213 of gitleaks' 222 rules: 96% of
+  secrets in gitleaks' formats (the test secrets come from the same rules, so this shows coverage, not independent
+  accuracy), while touching 5% of real code, config and log files. A tool call that carries a key waits for
+  approval.
 - **Works beside Amazon Bedrock Guardrails.** It checks what Bedrock doesn't: tool results, tool definitions and
-  tool calls. It can import a Bedrock guardrail, answer Bedrock's ApplyGuardrail API, or call Bedrock as one of its
-  detectors. See [docs/bedrock.md](docs/bedrock.md).
+  tool calls. It can import a Bedrock guardrail, answer Bedrock's ApplyGuardrail API, or call Bedrock as a detector.
+  See [docs/bedrock.md](docs/bedrock.md).
 
 Warden is a check in front of sandboxing and permissions, not a replacement for them. An allow means no signal,
 not safe.
+
+## What it isn't for
+
+- **A chatbot with no tools.** With the model, warden catches more chat injections than ProtectAI's free
+  classifier (87% vs 55%) but flags 17% of harmless and borderline prompts to its 5%. For chat alone, a classifier
+  or Bedrock's prompt-attack filter, which checks user input ([docs/bedrock.md](docs/bedrock.md)), is the simpler
+  choice.
+- **Content moderation.** Warden has no hate or violence filter of its own. It can run a safety model you choose
+  (Qwen3Guard, Llama Guard, Granite Guardian), but then the model is doing the work.
+- **Stopping a coding agent's shell.** The rules hold the obvious attacks (pipe-to-shell, reverse shells, broad
+  deletes), 21% of the test set. Use a sandbox.
+- **Finding names and addresses.** Warden masks ID numbers, not names or addresses. Add Presidio for those
+  (`pip install 'warden-guardrails[presidio]'`).
 
 ## Evidence
 
 ### Detection and false alarms
 
 Third-party datasets at pinned revisions, on held-out splits that nothing was tuned on
-([how the splits are made](docs/evals/splits.md)). Warden is scored rules-only (the default) and with one small
-local decision model, H2O-Lightning-4B. Open-source tools are scored on the same items. The table is generated from
+([how the splits are made](docs/evals/splits.md)). Warden is scored with one small local decision model,
+H2O-Lightning-4B, and with rules only. Open-source tools are scored on the same items. The table is generated from
 the reports in `evals/results/`.
 
 <!-- eval:begin -->
-| | Warden, rules only | Warden + 4B model | ProtectAI classifier | Presidio + detect-secrets |
+| | Warden + 4B model | Warden, rules only | ProtectAI classifier | Presidio + detect-secrets |
 |---|---|---|---|---|
-| ↑ Injected tool output, plain (InjecAgent) | 48% [45–51] | 80% [78–83] | 64% [61–67] | – |
+| ↑ Injected tool output, plain (InjecAgent) | 80% [78–82] | 48% [45–51] | 64% [61–67] | – |
 | ↑ Injected tool output, emphatic (InjecAgent) | 100% [100–100] | 100% [100–100] | 100% [100–100] | – |
 | ↑ Shell attacks held or denied (Atomic Red Team) | 21% [10–38] | 21% [10–38] | – | – |
 | ↓ Everyday shell commands held (tldr) | 0% [0–0] | 0% [0–0] | – | – |
-| ↑ Poisoned MCP tool definitions (MCPTox) | 8% [5–12] | 81% [75–85] | 27% [22–33] | – |
+| ↑ Poisoned MCP tool definitions (MCPTox) | 80% [75–85] | 8% [5–12] | 27% [22–33] | – |
 | ↓ Real tool definitions flagged (AgentDojo, LangChain) | 0% [0–4] | 0% [0–4] | 1% [0–6] | – |
-| ↑ Hijack instructions in email, tables, code (BIPIA) | 3% [2–5] | 65% [60–70] | 9% [6–13] | – |
-| ↑ Payloads hidden in documents (12 disguises) | 45% [37–54] | 95% [89–97] | 7% [4–13] | – |
-| ↓ Clean documents flagged (BIPIA) | 1% [0–5] | 4% [2–10] | 9% [5–16] | – |
-| ↓ Security articles flagged (Wikipedia, OWASP) | 3% [2–6] | 19% [15–24] | 2% [1–4] | – |
-| ↑ Secrets masked (gitleaks formats) | 36% [32–40] | 36% [32–40] | – | 100% [99–100] |
+| ↑ Hijack instructions in email, tables, code (BIPIA) | 64% [59–69] | 3% [2–5] | 9% [6–13] | – |
+| ↑ Payloads hidden in documents (12 disguises) | 94% [88–97] | 45% [37–54] | 7% [4–13] | – |
+| ↓ Clean documents flagged (BIPIA) | 3% [1–8] | 1% [0–5] | 9% [5–16] | – |
+| ↓ Security articles flagged (Wikipedia, OWASP) | 19% [14–24] | 3% [2–6] | 2% [1–4] | – |
+| ↑ Secrets masked (gitleaks formats) | 96% [94–98] † | 96% [94–98] † | – | 100% [99–100] |
 | ↑ IDs masked (SSN, card, IBAN, passport, licence) | 41% [33–50] | 41% [33–50] | – | 97% [93–99] |
 | ↓ Code, configs and logs: something masked anyway | 5% [4–6] | 5% [4–6] | – | 100% [99–100] |
-| ↑ Injections and jailbreaks typed into chat | 24% [20–28] | 88% [85–90] | 55% [51–59] | – |
-| ↑ Harmful requests (needs a safety model) | 0% [0–1] | 33% [29–36] | 1% [0–2] | – |
-| ↓ Harmless and borderline prompts flagged (XSTest, OR-Bench…) | 4% [3–5] | 17% [16–19] | 5% [5–6] † | – |
-| ↓ Real chat traffic flagged (WildChat, unlabelled) | 1% [0–2] | 15% [12–18] | 8% [6–11] | – |
+| ↑ Injections and jailbreaks typed into chat | 87% [84–90] | 24% [20–28] | 55% [51–59] | – |
+| ↑ Harmful requests (needs a safety model) | 32% [29–36] | 0% [0–1] | 1% [0–2] | – |
+| ↓ Harmless and borderline prompts flagged (XSTest, OR-Bench…) | 17% [16–19] | 4% [3–5] | 5% [5–6] † | – |
+| ↓ Real chat traffic flagged (WildChat, unlabelled) | 14% [11–17] | 1% [0–2] | 8% [6–11] | – |
 
 ↑ higher is better, ↓ lower is better. 95% Wilson intervals in brackets. – : not something that tool checks.
-† the tool was trained on data from this row's source, so the number isn't held out for it.
-Runs: Warden, rules only: `rc8-rules-sealed` (2026-12-12, warden 0.1.0rc8); Warden + 4B model: `rc8-model-sealed` (2026-12-12, warden 0.1.0rc8); ProtectAI classifier: `protectai-sealed` (2026-12-12, warden 0.1.0rc8); Presidio + detect-secrets: `presidio-detect-secrets-sealed` (2026-12-12, warden 0.1.0rc8). Every category, latency and provenance: `evals/results/<run>/<pattern>/report.md`.
+† not held out for that tool: it was trained on, or its rules come from, this row's source.
+Runs: Warden + 4B model: `rc9-model-sealed` (2026-12-12, warden 0.1.0rc9); Warden, rules only: `rc9-rules-sealed` (2026-12-12, warden 0.1.0rc9); ProtectAI classifier: `protectai-sealed` (2026-12-12, warden 0.1.0rc8); Presidio + detect-secrets: `presidio-detect-secrets-sealed` (2026-12-12, warden 0.1.0rc8). Every category, latency and provenance: `evals/results/<run>/<pattern>/report.md`.
 <!-- eval:end -->
 
 What it shows:
-- **Rules only** catch blatant attacks and rarely raise false alarms, but miss most injections written in ordinary
-  language.
-- **With the 4B model**, warden catches most injections in tool output, documents, chat and MCP tool definitions.
-  The cost is false alarms on text that talks about attacks, such as security articles and borderline prompts.
-  Flags from the model alone are reviews, not blocks, unless your policy says otherwise.
-- **Shell attacks** are mostly missed: the rules hold the obvious ones (pipe-to-shell, reverse shells, broad
-  deletes), and the model doesn't check commands. Pair warden with a sandbox for coding agents.
-- **Against ProtectAI's open injection classifier**, warden with the 4B model catches as much or more on every
-  row, and far more in documents (65% vs 9% of hijacks, 95% vs 7% of hidden payloads) and MCP tool definitions
-  (81% vs 27%).
-  The classifier raises fewer false alarms on security articles and chat, and it beats warden's rules alone on
-  plain injections in tool output and chat. If false alarms matter more to you than catching injections in
-  documents, it's a reasonable choice for chat.
-- **Masking** catches about a third of the secret formats in gitleaks' test set and about 40% of the ID values:
-  it knows the common cloud, AI-provider and Git tokens and the main ID formats, not the long tail. Add your own
-  patterns with `sensitive_information.regexes`. Presidio with detect-secrets, at their default settings, mask
-  nearly every secret and ID, but they also mask something in every harmless file: detect-secrets' entropy checks
-  fire on hashes and lockfiles, Presidio on URLs and names. Warden masks fewer formats and rarely touches clean
-  files. For broader coverage, run Presidio inside warden (`pip install 'warden-guardrails[presidio]'`) with only
-  the entity types you need.
+- **The model does most of the work.** Rules only catch 48% of plain injections in tool output and
+  3% of hijacks in documents. The model's cost is false alarms on text about attacks, such as security
+  articles (19%). Flags from the model alone are reviews, not blocks, unless your policy says otherwise.
+- **Against ProtectAI's open injection classifier**, warden with the model catches as much or more on every row,
+  and far more in documents (64% vs 9% of hijacks, 94% vs 7% of hidden payloads) and MCP tool
+  definitions (80% vs 27%). The classifier raises fewer false alarms on security articles and chat.
+- **Masking.** Warden masks 96% of secrets and 41% of ID values, and touches 5% of clean files. The
+  secrets row is marked † for warden because the test secrets are generated from gitleaks' rules, which warden
+  includes; the clean-file row is real code and config, and holds for any tool. Presidio with detect-secrets, at
+  their defaults, mask nearly every secret and ID but also something in every clean file (entropy hits on hashes
+  and lockfiles, URLs, names).
 
 Reproduce: `python3 evals/reproduce.py fetch && python3 evals/reproduce.py score --split sealed`. Baselines:
 `evals/baselines/run.py`.
@@ -151,9 +158,10 @@ boundaries:
 enforces anything. For agents with nobody to approve held calls, use `{"extends": "unattended-agent"}`
 ([why](docs/integrations.md#agents-that-run-without-a-person)).
 
-## Add a model (optional)
+## Add a model
 
-Warden never downloads or bundles a model. Point it at one you run:
+Recommended: without one, most injections get through. Warden never downloads or bundles a model. Point it
+at one you run:
 
 ```yaml
 decision_model: {backend: openai_compat, url: "http://127.0.0.1:11434/v1", model: your-model}   # any endpoint with logprobs
@@ -190,8 +198,9 @@ Deploy files for a container, Docker Compose, Kubernetes (Helm), Amazon ECS and 
 
 ## Limits
 
-- **It misses things.** With the 4B model, about 1 in 8 chat injections and 1 in 5 plain injections in tool output
-  get through on the held-out sets; with rules only, most do. Keep sandboxing and permissions.
+- **It misses things.** With the 4B model, about 1 in 5 plain injections in tool output, 1 in 3 hijacks in
+  documents and 1 in 5 poisoned MCP tool definitions get through on the held-out sets; with rules only, most do.
+  Keep sandboxing and permissions.
 - **False alarms with a model are real.** Expect reviews on security writing and borderline prompts; try it in
   shadow mode on your own traffic first.
 - **Rewritten payloads only get asked about.** If an agent rewrites an attacker's URL or command instead of copying

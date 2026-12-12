@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "warden-guardrails"
 version = "0.1.0rc9"
-description = "Self-hosted guardrails engine for AI agents: prompt-injection and exfiltration checks, secret and PII redaction, versioned policies, optional local decision model."
+description = "Self-hosted guardrails for AI agents and MCP servers: catches instructions planted in what an agent reads, controls the tool calls that follow, and masks secrets before text leaves."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]

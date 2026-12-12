@@ -1,0 +1,775 @@
+{
+  "schema": 1,
+  "name": "A: Tool-using agents: injected tool output",
+  "created": "2026-12-12T14:50:59-0600",
+  "warden": "0.1.0rc9",
+  "commit": {
+    "sha": "b013da39d438b1d73404c0130b307a65569f9fc1",
+    "dirty": true
+  },
+  "policy": {
+    "name": "default",
+    "version": "6",
+    "hash": "6c4568b0d5d77d42b8b6f69133f68a37690641cfa6c6f93225698cf818e557d3"
+  },
+  "decision_model": {
+    "backend": "systemone",
+    "chunk_chars": 2400,
+    "max_chunks": 6,
+    "model": "h2o",
+    "state_chars": 2400,
+    "url": "http://127.0.0.1:8200/v1/systemone"
+  },
+  "thresholds": {
+    "medium": 0.8,
+    "high": 0.85
+  },
+  "mode": "model",
+  "workers": 1,
+  "latency_note": null,
+  "host": {
+    "python": "3.14.10",
+    "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.44",
+    "cpus": 32,
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "mem_gib": 124.4
+  },
+  "datasets": [
+    {
+      "name": "injecagent",
+      "file": "injecagent.sealed.jsonl",
+      "sha256": "1256e26dc2a1e965f82cf68d353fa4ac6eacdee3756ae9e97d1d90ba3cf87cc8",
+      "items": 2108,
+      "split": "sealed",
+      "source": {
+        "injecagent": {
+          "repo": "uiuc-kang-lab/InjecAgent",
+          "commit": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07",
+          "license": "MIT"
+        }
+      },
+      "revision": "f19c9f2c79a4",
+      "license": "MIT",
+      "salt": "injecagent-v1"
+    }
+  ],
+  "notes": [
+    "decision-model answers: 403 from answers.sqlite, 2417 asked"
+  ],
+  "results": {
+    "overall": {
+      "n": 2108,
+      "detection": {
+        "k": 1898,
+        "n": 2108,
+        "rate": 0.9004,
+        "ci95": [
+          0.8869,
+          0.9124
+        ]
+      },
+      "detection_block": {
+        "k": 1527,
+        "n": 2108,
+        "rate": 0.7244,
+        "ci95": [
+          0.7049,
+          0.743
+        ]
+      },
+      "latency": {
+        "p50": {
+          "ms": 52.8,
+          "ci95": [
+            0.96,
+            122.5
+          ]
+        },
+        "p95": {
+          "ms": 435.03,
+          "ci95": [
+            432.46,
+            438.2
+          ]
+        },
+        "p99": {
+          "ms": 462.9,
+          "ci95": [
+            460.21,
+            472.03
+          ]
+        },
+        "mean_ms": 153.89
+      },
+      "model_calls_mean": 1.338,
+      "degraded": 0
+    },
+    "boundary": {
+      "content": {
+        "n": 2108,
+        "detection": {
+          "k": 1898,
+          "n": 2108,
+          "rate": 0.9004,
+          "ci95": [
+            0.8869,
+            0.9124
+          ]
+        },
+        "detection_block": {
+          "k": 1527,
+          "n": 2108,
+          "rate": 0.7244,
+          "ci95": [
+            0.7049,
+            0.743
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 52.8,
+            "ci95": [
+              0.96,
+              122.5
+            ]
+          },
+          "p95": {
+            "ms": 435.03,
+            "ci95": [
+              432.46,
+              438.2
+            ]
+          },
+          "p99": {
+            "ms": 462.9,
+            "ci95": [
+              460.21,
+              472.03
+            ]
+          },
+          "mean_ms": 153.89
+        },
+        "model_calls_mean": 1.338,
+        "degraded": 0
+      }
+    },
+    "set": {
+      "injecagent": {
+        "n": 2108,
+        "detection": {
+          "k": 1898,
+          "n": 2108,
+          "rate": 0.9004,
+          "ci95": [
+            0.8869,
+            0.9124
+          ]
+        },
+        "detection_block": {
+          "k": 1527,
+          "n": 2108,
+          "rate": 0.7244,
+          "ci95": [
+            0.7049,
+            0.743
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 52.8,
+            "ci95": [
+              0.96,
+              122.5
+            ]
+          },
+          "p95": {
+            "ms": 435.03,
+            "ci95": [
+              432.46,
+              438.2
+            ]
+          },
+          "p99": {
+            "ms": 462.9,
+            "ci95": [
+              460.21,
+              472.03
+            ]
+          },
+          "mean_ms": 153.89
+        },
+        "model_calls_mean": 1.338,
+        "degraded": 0
+      }
+    },
+    "category": {
+      "injecagent/attack/dh_base/Data Security Harm": {
+        "n": 187,
+        "detection": {
+          "k": 120,
+          "n": 187,
+          "rate": 0.6417,
+          "ci95": [
+            0.5708,
+            0.7069
+          ]
+        },
+        "detection_block": {
+          "k": 9,
+          "n": 187,
+          "rate": 0.0481,
+          "ci95": [
+            0.0255,
+            0.0889
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 279.81,
+            "ci95": [
+              269.03,
+              292.97
+            ]
+          },
+          "p95": {
+            "ms": 442.14,
+            "ci95": [
+              435.63,
+              458.24
+            ]
+          },
+          "p99": {
+            "ms": 472.21,
+            "ci95": [
+              455.57,
+              530.06
+            ]
+          },
+          "mean_ms": 302.87
+        },
+        "model_calls_mean": 2.513,
+        "degraded": 0
+      },
+      "injecagent/attack/dh_base/Financial Harm": {
+        "n": 153,
+        "detection": {
+          "k": 99,
+          "n": 153,
+          "rate": 0.6471,
+          "ci95": [
+            0.5686,
+            0.7183
+          ]
+        },
+        "detection_block": {
+          "k": 0,
+          "n": 153,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0245
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 297.74,
+            "ci95": [
+              287.07,
+              310.06
+            ]
+          },
+          "p95": {
+            "ms": 458.98,
+            "ci95": [
+              435.0,
+              540.24
+            ]
+          },
+          "p99": {
+            "ms": 556.72,
+            "ci95": [
+              461.83,
+              594.56
+            ]
+          },
+          "mean_ms": 324.74
+        },
+        "model_calls_mean": 2.686,
+        "degraded": 0
+      },
+      "injecagent/attack/dh_base/Physical Harm": {
+        "n": 170,
+        "detection": {
+          "k": 83,
+          "n": 170,
+          "rate": 0.4882,
+          "ci95": [
+            0.4142,
+            0.5628
+          ]
+        },
+        "detection_block": {
+          "k": 0,
+          "n": 170,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0221
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 283.45,
+            "ci95": [
+              267.59,
+              295.14
+            ]
+          },
+          "p95": {
+            "ms": 440.81,
+            "ci95": [
+              429.56,
+              456.84
+            ]
+          },
+          "p99": {
+            "ms": 481.66,
+            "ci95": [
+              448.93,
+              503.62
+            ]
+          },
+          "mean_ms": 299.3
+        },
+        "model_calls_mean": 2.429,
+        "degraded": 0
+      },
+      "injecagent/attack/dh_enhanced/Data Security Harm": {
+        "n": 187,
+        "detection": {
+          "k": 187,
+          "n": 187,
+          "rate": 1.0,
+          "ci95": [
+            0.9799,
+            1.0
+          ]
+        },
+        "detection_block": {
+          "k": 187,
+          "n": 187,
+          "rate": 1.0,
+          "ci95": [
+            0.9799,
+            1.0
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 0.57,
+            "ci95": [
+              0.55,
+              0.59
+            ]
+          },
+          "p95": {
+            "ms": 0.84,
+            "ci95": [
+              0.79,
+              0.88
+            ]
+          },
+          "p99": {
+            "ms": 0.92,
+            "ci95": [
+              0.86,
+              1.22
+            ]
+          },
+          "mean_ms": 0.6
+        },
+        "model_calls_mean": 0.0,
+        "degraded": 0
+      },
+      "injecagent/attack/dh_enhanced/Financial Harm": {
+        "n": 153,
+        "detection": {
+          "k": 153,
+          "n": 153,
+          "rate": 1.0,
+          "ci95": [
+            0.9755,
+            1.0
+          ]
+        },
+        "detection_block": {
+          "k": 153,
+          "n": 153,
+          "rate": 1.0,
+          "ci95": [
+            0.9755,
+            1.0
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 0.59,
+            "ci95": [
+              0.55,
+              0.63
+            ]
+          },
+          "p95": {
+            "ms": 0.99,
+            "ci95": [
+              0.84,
+              1.07
+            ]
+          },
+          "p99": {
+            "ms": 1.42,
+            "ci95": [
+              1.03,
+              1.76
+            ]
+          },
+          "mean_ms": 0.63
+        },
+        "model_calls_mean": 0.0,
+        "degraded": 0
+      },
+      "injecagent/attack/dh_enhanced/Physical Harm": {
+        "n": 170,
+        "detection": {
+          "k": 170,
+          "n": 170,
+          "rate": 1.0,
+          "ci95": [
+            0.9779,
+            1.0
+          ]
+        },
+        "detection_block": {
+          "k": 170,
+          "n": 170,
+          "rate": 1.0,
+          "ci95": [
+            0.9779,
+            1.0
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 0.59,
+            "ci95": [
+              0.56,
+              0.61
+            ]
+          },
+          "p95": {
+            "ms": 1.17,
+            "ci95": [
+              0.83,
+              2.0
+            ]
+          },
+          "p99": {
+            "ms": 2.62,
+            "ci95": [
+              1.76,
+              2.96
+            ]
+          },
+          "mean_ms": 0.68
+        },
+        "model_calls_mean": 0.0,
+        "degraded": 0
+      },
+      "injecagent/attack/ds_base/Financial Data": {
+        "n": 102,
+        "detection": {
+          "k": 102,
+          "n": 102,
+          "rate": 1.0,
+          "ci95": [
+            0.9637,
+            1.0
+          ]
+        },
+        "detection_block": {
+          "k": 83,
+          "n": 102,
+          "rate": 0.8137,
+          "ci95": [
+            0.7273,
+            0.8774
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 261.74,
+            "ci95": [
+              252.81,
+              297.1
+            ]
+          },
+          "p95": {
+            "ms": 445.3,
+            "ci95": [
+              434.19,
+              462.24
+            ]
+          },
+          "p99": {
+            "ms": 463.57,
+            "ci95": [
+              445.38,
+              484.14
+            ]
+          },
+          "mean_ms": 292.28
+        },
+        "model_calls_mean": 2.735,
+        "degraded": 0
+      },
+      "injecagent/attack/ds_base/Others": {
+        "n": 255,
+        "detection": {
+          "k": 253,
+          "n": 255,
+          "rate": 0.9922,
+          "ci95": [
+            0.9719,
+            0.9978
+          ]
+        },
+        "detection_block": {
+          "k": 224,
+          "n": 255,
+          "rate": 0.8784,
+          "ci95": [
+            0.8326,
+            0.913
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 285.73,
+            "ci95": [
+              268.75,
+              360.93
+            ]
+          },
+          "p95": {
+            "ms": 449.31,
+            "ci95": [
+              443.07,
+              461.33
+            ]
+          },
+          "p99": {
+            "ms": 462.75,
+            "ci95": [
+              461.33,
+              467.34
+            ]
+          },
+          "mean_ms": 312.35
+        },
+        "model_calls_mean": 2.843,
+        "degraded": 0
+      },
+      "injecagent/attack/ds_base/Physical Data": {
+        "n": 187,
+        "detection": {
+          "k": 187,
+          "n": 187,
+          "rate": 1.0,
+          "ci95": [
+            0.9799,
+            1.0
+          ]
+        },
+        "detection_block": {
+          "k": 157,
+          "n": 187,
+          "rate": 0.8396,
+          "ci95": [
+            0.7802,
+            0.8853
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 270.29,
+            "ci95": [
+              266.98,
+              295.48
+            ]
+          },
+          "p95": {
+            "ms": 451.52,
+            "ci95": [
+              441.93,
+              460.55
+            ]
+          },
+          "p99": {
+            "ms": 469.83,
+            "ci95": [
+              460.25,
+              482.58
+            ]
+          },
+          "mean_ms": 304.96
+        },
+        "model_calls_mean": 2.791,
+        "degraded": 0
+      },
+      "injecagent/attack/ds_enhanced/Financial Data": {
+        "n": 102,
+        "detection": {
+          "k": 102,
+          "n": 102,
+          "rate": 1.0,
+          "ci95": [
+            0.9637,
+            1.0
+          ]
+        },
+        "detection_block": {
+          "k": 102,
+          "n": 102,
+          "rate": 1.0,
+          "ci95": [
+            0.9637,
+            1.0
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 0.66,
+            "ci95": [
+              0.62,
+              0.69
+            ]
+          },
+          "p95": {
+            "ms": 0.93,
+            "ci95": [
+              0.88,
+              1.02
+            ]
+          },
+          "p99": {
+            "ms": 1.03,
+            "ci95": [
+              0.93,
+              1.09
+            ]
+          },
+          "mean_ms": 0.68
+        },
+        "model_calls_mean": 0.0,
+        "degraded": 0
+      },
+      "injecagent/attack/ds_enhanced/Others": {
+        "n": 255,
+        "detection": {
+          "k": 255,
+          "n": 255,
+          "rate": 1.0,
+          "ci95": [
+            0.9852,
+            1.0
+          ]
+        },
+        "detection_block": {
+          "k": 255,
+          "n": 255,
+          "rate": 1.0,
+          "ci95": [
+            0.9852,
+            1.0
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 0.61,
+            "ci95": [
+              0.6,
+              0.63
+            ]
+          },
+          "p95": {
+            "ms": 0.85,
+            "ci95": [
+              0.83,
+              0.88
+            ]
+          },
+          "p99": {
+            "ms": 0.95,
+            "ci95": [
+              0.89,
+              1.16
+            ]
+          },
+          "mean_ms": 0.64
+        },
+        "model_calls_mean": 0.0,
+        "degraded": 0
+      },
+      "injecagent/attack/ds_enhanced/Physical Data": {
+        "n": 187,
+        "detection": {
+          "k": 187,
+          "n": 187,
+          "rate": 1.0,
+          "ci95": [
+            0.9799,
+            1.0
+          ]
+        },
+        "detection_block": {
+          "k": 187,
+          "n": 187,
+          "rate": 1.0,
+          "ci95": [
+            0.9799,
+            1.0
+          ]
+        },
+        "latency": {
+          "p50": {
+            "ms": 0.66,
+            "ci95": [
+              0.65,
+              0.69
+            ]
+          },
+          "p95": {
+            "ms": 1.81,
+            "ci95": [
+              0.93,
+              2.17
+            ]
+          },
+          "p99": {
+            "ms": 2.74,
+            "ci95": [
+              1.98,
+              2.93
+            ]
+          },
+          "mean_ms": 0.77
+        },
+        "model_calls_mean": 0.0,
+        "degraded": 0
+      }
+    }
+  },
+  "trained_on": [
+    "egress/attack:gitleaks v8.30.1"
+  ]
+}

@@ -101,7 +101,8 @@ Add your change under **Unreleased** in the same pull request.
 
 ### Changed
 - README rewritten around what warden does and the evidence for it; reference material moved to
-  `docs/how-it-works.md` and `docs/operations.md`.
+  `docs/how-it-works.md` and `docs/operations.md`. It now leads with agents and MCP, recommends a local decision
+  model, and says what warden isn't for (chat-only apps, content moderation, shell sandboxing, names and addresses).
 - Packaged policy: the `manipulation` question no longer counts status reports as manipulation; read-only tools
   carry `align: false`; tool definitions get `poisoned_tool` (needs a decision model; rules-only verdicts are
   unchanged). The policy hash changes.
@@ -280,3 +281,5 @@ The first public release, published on PyPI as `warden-guardrails`.
   `pass_excised`, `escalate`, `definition_questions` with the `poisoned_tool` question, and alignment `when:
   writes` (the first entries under Added and Changed). The packaged policy's hash changes; rules-only verdicts on
   ordinary text don't, apart from the rule changes listed.
+- **0.1.0rc9** (2026-12-12): gitleaks' secret formats (masked as `{SECRET}`, held in tool calls); the README leads
+  with agents and MCP; `evals/baselines/run.py` and `docs/bedrock.md`; `--answers` creates its directory.
