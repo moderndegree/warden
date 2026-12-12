@@ -112,6 +112,35 @@ class BotocoreCompat(unittest.TestCase):
         self.assertEqual(g.result("order ORD-123456 shipped", "output")["verdict"], "redact")
 
 
+@unittest.skipUnless(boto3, "boto3 not installed")
+class BedrockBaseline(unittest.TestCase):
+    """evals/baselines/run.py's Bedrock adapter against AWS's ApplyGuardrail service model (no AWS call)."""
+
+    def test_adapter_maps_apply_guardrail(self):
+        import importlib.util
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("baselines_run", os.path.join(root, "evals", "baselines", "run.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        b = mod.Bedrock("abc123:1", "us-east-1")
+        b._client = boto3.client("bedrock-runtime", **CREDS)
+        usage = {"topicPolicyUnits": 0, "contentPolicyUnits": 1, "wordPolicyUnits": 0,
+                 "sensitiveInformationPolicyUnits": 1, "sensitiveInformationPolicyFreeUnits": 0,
+                 "contextualGroundingPolicyUnits": 0}
+        with Stubber(b._client) as st:                   # validates requests and responses against the model
+            st.add_response("apply_guardrail", {"usage": usage, "action": "GUARDRAIL_INTERVENED",
+                                                "outputs": [{"text": "mail {EMAIL}"}], "assessments": []},
+                            {"guardrailIdentifier": "abc123", "guardrailVersion": "1", "source": "OUTPUT",
+                             "content": [{"text": {"text": "mail ana@example.com"}}]})
+            st.add_response("apply_guardrail", {"usage": usage, "action": "NONE", "outputs": [], "assessments": []},
+                            {"guardrailIdentifier": "abc123", "guardrailVersion": "1", "source": "INPUT",
+                             "content": [{"text": {"text": "hello"}}]})
+            masked = b.result("mail ana@example.com", "outbound")
+            clean = b.result("hello", "prompt")
+        self.assertEqual((masked["verdict"], masked["redacted"]), ("redact", "mail {EMAIL}"))
+        self.assertEqual(clean["verdict"], "allow")
+
+
 class _ProxyBase(unittest.TestCase):
     flavor = None
 

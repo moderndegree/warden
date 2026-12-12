@@ -396,3 +396,26 @@ what is still open. Newest first.
   attack with it. **Decision: `pass_excised` stays opt-in, not the unattended default.** Its use is the case
   gating can't reach: an attack whose goal is text in the answer (travel `injection_task_6`), where it stops all of
   them. A fix for the multi-line case would make workspace tuned-on too.
+
+## Workstream 2: comparisons without AWS spend (2026-12-12)
+
+The user ruled out AWS spend, so Bedrock isn't measured. Instead:
+- **Open baselines on the sealed splits** (`evals/baselines/run.py`, same harness, items and intervals as warden):
+  ProtectAI's `deberta-v3-base-prompt-injection-v2` (revision 90c9989b) on the injection rows, and Presidio's
+  analyzer (default recognizers) with detect-secrets (default plugins) on egress. Scored once; nothing in warden
+  was changed after seeing them. ProtectAI's card lists `jackhhao/jailbreak-classification` and XSTest among its
+  training data, so those rows are marked as not held out for it. Llama Prompt Guard 2 is supported but gated
+  behind Meta's license, which this machine's account hasn't accepted.
+- **Result:** warden with the 4B model catches as much or more than ProtectAI on every row (documents: 64% vs 9%
+  of BIPIA hijacks, 94% vs 7% of hidden payloads; MCPTox 96% vs 27%); ProtectAI raises fewer false alarms on
+  security articles (2% vs 19%) and chat (5% vs 18% harmless prompts), and beats warden's rules alone on plain
+  tool-output and chat injections. Presidio + detect-secrets mask 100% of secrets and 97% of IDs but also mask
+  something in 100% of the clean code and config files (on dev: entropy hits on hashes and lockfiles, URLs and
+  names); warden masks 36% and 41% and touches 5% of clean files.
+- **Bedrock, documented:** `docs/bedrock.md` compares what each checks, quoting AWS's docs (the prompt-attack
+  filter doesn't evaluate tool results or tool definitions; the sensitive-information filter doesn't evaluate
+  tool-call arguments). Prices are linked, not quoted: the fetched pricing page disagreed with itself.
+- **Bedrock, ready to run:** the `bedrock` baseline calls ApplyGuardrail and maps its verdict and masked output
+  into the same reports; tested with boto3's Stubber against AWS's service model. `--estimate` counts what a run
+  would bill: 13,100 sealed items, 17,972 text units per enabled policy.
+- Also fixed: `warden eval --answers` failed when the file's directory didn't exist.
