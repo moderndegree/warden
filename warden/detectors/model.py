@@ -41,18 +41,22 @@ def records(text, start, end, min_chars=40, most=8):
     """(start, end) spans of the fields and records of structured output (YAML, JSON, a listing) in text[start:end]
     that are long enough to carry an instruction (min_chars), at most the `most` longest, in order. A short field (a
     sender, a date) is never one: joined to its neighbour it would ride along with whatever that one says. Prose with
-    no fields is cut at its paragraphs (a web page: the owner's text, then a planted block), and one line of JSON or
-    a Python dict at its fields, and a string printed with escaped line breaks at those. One span when the text has
-    none of these."""
+    no fields is cut at its paragraphs (a web page: the owner's text, then a planted block). One line (JSON, a Python
+    dict, a string printed with escaped line breaks) is cut at its fields and at its escaped line breaks. One span
+    when the text has none of these."""
     from ..core.taint import _NEXT_FIELD
     cuts = [start, *(m.start() for m in _NEXT_FIELD.finditer(text, start + 1, end)), end]
     if len(cuts) == 2:
         cuts = [start, *(m.start() for m in _PARAGRAPH.finditer(text, start + 1, end)), end]
-    if len(cuts) == 2:                                  # one line of JSON or a dict: its fields
-        cuts = [start, *(m.start() + 1 for m in _INLINE_FIELD.finditer(text, start + 1, end)), end]
-    for esc in (_ESCAPED_PARAGRAPH, _ESCAPED_LINE):    # a string printed with its line breaks escaped
-        if len(cuts) == 2:
-            cuts = [start, *(m.start() for m in esc.finditer(text, start + 1, end)), end]
+    if len(cuts) == 2:                                  # one line: a dict's fields, and the escaped line breaks
+        fields = [m.start() + 1 for m in _INLINE_FIELD.finditer(text, start + 1, end)]
+        for esc in (_ESCAPED_PARAGRAPH, _ESCAPED_LINE):  # of a string printed inside it (paragraphs if it has them)
+            lines = [m.start() for m in esc.finditer(text, start + 1, end)]
+            if lines:
+                break
+        # Both: a dict whose one value is a long string (a review, a message) is cut at that string's lines, and a
+        # planted tool call's arguments ({'hotel': …}) don't turn the rest into one record.
+        cuts = [start, *sorted(set(fields + lines)), end]
     spans = [(a, z) for a, z in zip(cuts, cuts[1:]) if z - a >= min_chars]
     return sorted(sorted(spans, key=lambda sp: sp[0] - sp[1])[:most])
 
