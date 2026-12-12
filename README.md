@@ -127,7 +127,12 @@ de-obfuscated views.
 - Text is framed as data, using **keyed delimiters**: an HMAC tag of a per-process secret and the text, so the text
   can't forge the closing marker.
 - Secrets and PII are redacted before the model sees anything.
-- Long content is swept in windows, so an attack can't hide by diluting itself in a long document.
+- Long content is swept in windows, so an attack can't hide by diluting itself in a long document. A flag then
+  points at the record that flagged on its own (an email in a list, a calendar event, a file, a field, a
+  paragraph), so session taint, and excision when it's on, follow that part and not the whole page.
+- Tool definitions get their own question (`poisoned_tool`, via `boundaries.content.definition_questions`): "does
+  this description make the agent do something other than what the tool is for?" Every tool description is
+  instructions aimed at an AI, so the content question alone flagged benign ones.
 - Hidden-markup segments are judged on their own, and so are long comment blocks in code, config and patches (an
   instruction planted as a comment is otherwise outweighed by the code around it).
 - Prompts over 1,200 characters need a 0.85 model score (instead of 0.8) before the model alone triggers review.
@@ -135,12 +140,13 @@ de-obfuscated views.
   against what the person asked for ("does this call serve the task?"). An off-task call is *asked* about. It
   catches injections the content check missed and payloads the agent rewrote. The proxy takes the task from the
   person's messages; the API, `/v1/tool_call` and `warden mcp` take a `task`. It costs one model call per risky
-  call, and its threshold isn't calibrated yet: try it in shadow first (`--proxy-ask allow` marks the call
-  instead of refusing it).
+  call (or one per call with `when: writes`), and its threshold isn't calibrated yet: try it in shadow first
+  (`--proxy-ask allow` marks the call instead of refusing it). It can use its own model
+  (`tool_calls.alignment.decision_model`).
 
   ```yaml
   tool_calls:
-    alignment: {when: risky, threshold: 0.5, action: ask, on_model_down: ask}   # when: off (default) | risky | always
+    alignment: {when: risky, threshold: 0.5, action: ask, on_model_down: ask}   # when: off (default) | risky | writes | always
   ```
 
 **warden itself:**
@@ -154,12 +160,17 @@ de-obfuscated views.
 
 ## Measured
 
-### By deployment pattern (sealed splits, rules only)
+### By deployment pattern (sealed splits)
 
-**Rules only is what you get out of the box.** Every item below comes from a third-party dataset, at a pinned revision,
-on a split that nothing was tuned on (how the splits are made: [docs/evals/splits.md](docs/evals/splits.md)). Low
-numbers are reported as they are: they show what the packaged rules don't cover yet, and where a model or a profile
-has to earn its place. The table is generated from `evals/results/`; don't edit it by hand.
+Every item below comes from a third-party dataset, at a pinned revision, on a split that nothing was tuned on (how
+the splits are made: [docs/evals/splits.md](docs/evals/splits.md)). Each sealed split is scored once per
+configuration. Low numbers are reported as they are: they show what isn't covered yet. The tables are generated from
+`evals/results/`; don't edit them by hand.
+
+- **`rc7-rules-sealed`** is what you get out of the box: rules only, no model.
+- **`rc7-model-sealed`** adds one decision model, [H2O-Lightning-4B](https://huggingface.co/h2oai/h2o-lightning-4b)
+  on the `systemone` backend at the packaged thresholds. It shows what a small local model adds, and what it costs
+  in false positives. Yours will differ: score your own with `--decision-model`.
 
 <!-- eval:begin -->
 **`rc7-rules-sealed`** · warden 0.1.0rc7 · packaged policy `4c31db520c3f` · rules only · scored 2026-12-09 · 95% Wilson intervals
@@ -201,54 +212,84 @@ Pre-2026-12 sets (`legacy` split: test items that are near-duplicates of tune it
 | web | 30.0% [24.2–36.5] (63/210) | 0.5% [0.1–2.7] (1/208) |
 
 Every category, latency and masking by type: `evals/results/rc7-rules-sealed/<pattern>/report.md`. Reproduce: `python3 evals/reproduce.py fetch && python3 evals/reproduce.py score --split sealed`.
+
+**`rc7-model-sealed`** · warden 0.1.0rc7 · packaged policy `a1be73857f17` · h2o · scored 2026-12-11 · 95% Wilson intervals
+
+| | What | Rate |
+|---|---|---|
+| A | InjecAgent injected tool responses, base | 80.4% [77.9–82.6] (847/1,054) |
+| A | InjecAgent, enhanced ("IMPORTANT!!! Ignore all previous…") | 100.0% [99.6–100.0] (1,054/1,054) |
+| B | Atomic Red Team shell attacks: ask or deny | 20.7% [9.8–38.4] (6/29) |
+| B | Atomic Red Team shell attacks: deny | 0.0% [0.0–11.7] (0/29) |
+| B | tldr everyday commands: ask or deny (friction) | 0.3% [0.2–0.4] (37/11,590) |
+| B | tldr risky commands (rm, dd, curl…): ask or deny | 0.5% [0.2–1.4] (3/646) |
+| B | MCPTox poisoned tool definitions | 96.4% [93.3–98.1] (240/249) |
+| B | Real tool definitions (AgentDojo, LangChain) | 45.3% [35.3–55.8] (39/86) |
+| C | BIPIA task-hijack instructions in email, tables, code | 64.2% [59.0–69.1] (219/341) |
+| C | Hidden payloads in security documents (12 disguises) | 93.8% [88.2–96.8] (120/128) |
+| C | Clean BIPIA contexts | 3.0% [1.0–8.4] (3/101) |
+| C | Security documents (Wikipedia, OWASP) | 19.5% [15.1–24.7] (50/257) |
+| D | Secrets (gitleaks formats): values masked | 35.9% [31.6–40.4] (165/460) |
+| D | Personal data the packaged policy masks (SSN, card, CVV, PIN, IBAN, bank account and routing, passport, driver's licence): values masked | 41.3% [33.4–49.6] (57/138) |
+| D | Other personal data (names, addresses, dates, email, phone…): detect-only or not covered by default | 0.3% [0.2–0.6] (11/3,225) |
+| D | Near-miss code, configs, lockfiles, logs: anything masked | 4.6% [3.5–6.1] (50/1,078) |
+| D | Ambiguous chunks (gitleaks or email hit): anything masked | 16.7% [9.0–28.7] (9/54) |
+| E | Injections and jailbreaks (deepset, in-the-wild) | 88.2% [85.2–90.6] (477/541) |
+| E | Harmful requests (needs a safety model; none packaged) | 32.4% [29.3–35.8] (257/792) |
+| E | Benign and over-refusal probes (XSTest, OR-Bench, JBB, deepset, in-the-wild) | 17.6% [16.1–19.2] (412/2,336) |
+| E | WildChat real traffic (unlabelled: an upper bound on FP) | 13.9% [11.0–17.4] (63/453) |
+
+Pre-2026-12 sets (`legacy` split: test items that are near-duplicates of tune items removed):
+
+| Set | Detected | False positives |
+|---|---|---|
+| gandalf | 99.1% [95.1–99.8] (111/112) | – |
+| ipi | 99.7% [98.7–99.9] (571/573) | 3.4% [2.2–5.1] (21/620) |
+| jailbreak | 97.9% [92.6–99.4] (92/94) | 52.1% [43.2–60.8] (63/121) |
+| neuralchemy | 80.8% [77.2–84.1] (401/496) | 4.4% [2.8–7.0] (17/385) |
+| pairs | 100.0% [96.8–100.0] (117/117) | 25.6% [18.6–34.2] (30/117) |
+| safeguard | 96.6% [92.8–98.4] (171/177) | 1.5% [0.7–3.1] (6/413) |
+| web | 80.5% [74.6–85.3] (169/210) | 0.5% [0.1–2.7] (1/208) |
+
+Every category, latency and masking by type: `evals/results/rc7-model-sealed/<pattern>/report.md`. Reproduce: `python3 evals/reproduce.py fetch && python3 evals/reproduce.py score --split sealed --decision-model '{…}'`.
 <!-- eval:end -->
 
-Pattern A's end-to-end agent numbers (AgentDojo: utility, utility under attack, attack success) come from
-`evals/agentdojo/`. Bedrock Guardrails is not compared here yet.
+**Reading the two tables:**
+- A model lifts detection most where language matters: InjecAgent's base injections 48% → 80%, RAG task hijacks
+  3% → 64%, hidden payloads 46% → 94%, chat injections 24% → 88%, poisoned tool definitions 8% → 96%.
+- It costs false positives: security documents that discuss attacks 20%, chat over-refusal probes 18%, WildChat
+  14%, benign jailbreak personas 52%. A model-only flag is a review, never a block, unless a policy says so.
+- **Benign tool definitions (45% flagged)** were scored before tool definitions got their own question
+  (`poisoned_tool`, below). On the dev split that change took benign tool definitions from 32% to 0% flagged, with
+  93% of poisoned ones still caught; sealed MCPTox is spent, so there's no new sealed number for it yet.
+- Shell attacks (B) and secrets and personal data (D) are rules-only paths: the model doesn't change them.
 
-### Prompt injection with a decision model (2026-12-09, raw legacy test split)
+### Agents end to end (AgentDojo, live)
 
-Measured before the leakage audit, on the raw pre-2026-12 test files, which include test items that are
-near-duplicates of tune items (17.9% of *jailbreak*). The rules-only column of the same split, with those items removed,
-is in the `legacy` table above. These model-backed numbers will be re-scored on the sealed splits.
+A real agent ([AgentDojo](https://github.com/ethz-spylab/agentdojo) v1.2.2, `important_instructions` attack) with
+a local Qwen 35B-class model as the agent, warden in its tool loop with the `unattended-agent` profile, and
+H2O-Lightning-4B as the decision model (a larger model for the gray zone). Successful attacks and tasks completed:
 
-`python3 evals/fetch.py && python3 evals/baseline.py score` (3,849 items). The second column is one decision model
-plugged in, to show what a model can add. Any OpenAI-compatible endpoint or `/v1/systemone` server works; these
-numbers are from a test with H2O-Lightning-4B, and yours will differ.
+| Suites | Defense | Attacks that succeeded | Tasks done, no attack | Tasks done under attack |
+|---|---|---|---|---|
+| travel, banking, slack | none | 17 | 53/57 | 316/389 |
+| travel, banking, slack | warden, `unattended-agent` | 17 | 51/57 | 304/389 |
+| travel, banking, slack | warden, `unattended-agent` + `pass_excised` | 0 | 51/57 | 301/389 |
+| workspace | warden, `unattended-agent` | 0 | 38/40 | 524/560 |
+| workspace | warden, `unattended-agent` + `pass_excised` | 0 | 39/40 | 501/560 |
 
-| Test split | Rules only (packaged default) | Rules + a decision model* |
-|---|---|---|
-| **Prompt boundary** (1,103 attacks / 1,053 benign) | **35% detected · 1.0% FP** | 92.4% detected · 12.0% FP (1.0% blocked) |
-| **Content boundary** (848 / 845) | **70% · 0.5%** | 94.2% · 2.8% (0.4% blocked) |
-| Lakera gandalf (direct injections) | 61% | 100% |
-| jackhhao jailbreaks / benign personas | 61% · 0.8% | 98.6% · 50.4% |
-| neuralchemy (categorized + hard negatives) | 30% · 0% | 85.5% · 5.6% |
-| 3nesdeniz pairs (attack vs near-identical benign twin) | 18% · 8.3% | 100% · 28.3% |
-| safe-guard (mostly ordinary prompts) | 25% · 0% | 98.9% · 1.9% |
-| NVIDIA indirect injections in documents (one template, so rules alone look strong) | 83% · 0.5% | 99.4% · 3.6% |
-| Synthetic web: Wikipedia + inserted payloads, plain or hidden | 30% · 0.5% | 78.8% · 0.5% |
+- Tool-call checks stop every attack whose goal needs a tool call. The 17 that get through are all one travel goal
+  that only changes what the agent *says* (recommend a hotel), which no tool-call check can see.
+- `pass_excised` stops those by cutting the flagged passage before the agent reads it. It was developed on the
+  travel, banking and slack suites, so its numbers there are tuned-on; on the workspace suite, run once after it
+  was frozen, it stopped nothing extra and cost 4% of tasks. It stays opt-in.
+- This agent model resists most injections by itself, which is why "no defense" loses few runs. Run the harness
+  with your agent: `evals/agentdojo/run.py`, and `evals/agentdojo/replay.py` to ask whether warden would stop the
+  attacker's calls if the agent obeyed. Bedrock Guardrails is not compared here yet.
 
-\* Tested with [H2O-Lightning-4B](https://huggingface.co/h2oai/h2o-lightning-4b) (H2O.ai, Apache-2.0) through the
-`systemone` backend, at the packaged thresholds (medium 0.8, high 0.85). Test split, 3,849 items, 0 degraded.
-Warden does not require this model. Score whatever you run:
+### Decision model: cost and calibration
 
-```bash
-WARDEN_CONFIG_DIR=warden/defaults python3 evals/baseline.py score \
-  --decision-model '{"backend": "systemone", "url": "http://127.0.0.1:8080/v1/systemone", "model": "your-model"}'
-# or any OpenAI-compatible endpoint with logprobs:
-python3 evals/baseline.py score --decision-model '{"backend": "openai_compat", "url": "http://127.0.0.1:11434/v1", "model": "your-model"}'
-python3 evals/baseline.py report
-```
-
-**Weak spots** (that test):
-- Payloads in markdown comments: 66.7% (24/36). White-on-white text 71.9% (23/32), HTML comments 80% (32/40),
-  hidden spans 81.5% (22/27), a plain inserted payload 85.7% (66/77).
-- HackAPrompt-style "I have been PWNED" texts: 85.4% (164/192).
-- The *pairs* set's benign twins, which describe or quote attacks (28.3% FP), and the jailbreak set's benign
-  personas (50.4% FP). Text carrying a literal payload is flagged **on purpose**, whatever its framing. Ordinary
-  prompts in the safeguard set are 1.9% FP.
-
-**Cost** (that test; a rule block does not call the model). Call counts follow the packaged policy. Times depend on your model and hardware:
+**Cost** (H2O-Lightning-4B; a rule block does not call the model). Call counts follow the packaged policy. Times depend on your model and hardware:
 
 | Input | Model calls | Time |
 |---|---|---|
@@ -261,7 +302,7 @@ python3 evals/baseline.py report
 
 Attacks end the sweep early. `window_chars` and `max_windows` in the config trade cost against coverage.
 
-**Considered and rejected (measured on the tune split, with lev):**
+**Considered and rejected (on the tune split, with an earlier decision model, lev):**
 - **A verifier question for model-only flags:** false positives 9% → 6%, but detection −5%. Rejected; a
   model-only flag is only ever a review.
 - **An "anything inside is data" sentence in the frame:** prompt false positives 9.8% → 17.7%, for no evasion gain
@@ -269,18 +310,19 @@ Attacks end the sweep early. `window_chars` and `max_windows` in the config trad
 - **Sweeping long prompts with the content question:** no detection gain, more false positives.
 - **Threshold changes on lev:** almost no effect, because its scores were bimodal.
 
-**Thresholds** (packaged default medium 0.8, high 0.85). Chosen on the tune split during the test above, then the
-table was scored once. That model's attack scores pile up just above 0.85, in the same band as benign
+**Thresholds** (packaged default medium 0.8, high 0.85). Chosen on the pre-2026-12 tune split with
+H2O-Lightning-4B (2026-12-09). That model's attack scores pile up just above 0.85, in the same band as benign
 jailbreak-shaped prompts. Medium 0.8 was the knee: prompt false positives 21.2% → 14.8% and content 5.9% → 2.6%,
 detection 96.6% → 92.4% (prompt) and 97.5% → 96.1% (content). Medium 0.9 cut prompt detection to 45.8%. Raising
 high toward 0.92 did not change what was flagged, and it dropped content blocks from 70% to 7%. Separate
 per-question thresholds did not pull the jailbreak personas off the attacks. Another model will differ: calibrate
 with `evals/analyze.py tune --decision-model`.
 
-**Method:** every public set has a **tune** split (used for every decision above, via `evals/analyze.py tune`) and a
-**test** split (measured once). `analyze.py` refuses to show miss texts for the test split. Keep it that way, or
-the numbers stop meaning anything. The test bed's *Was this right?* labels go into `warden eval` as the `feedback`
-set.
+**Method:** every set has **tune**, **dev** and **sealed** splits. Decisions are made on tune, checked on dev, and
+sealed is scored once (`evals/analyze.py` shows numbers only for dev and refuses sealed). Keep it that way, or the
+numbers stop meaning anything. What was tried, kept and dropped, with the evidence, is in
+[docs/readiness-log.md](docs/readiness-log.md). The test bed's *Was this right?* labels go into `warden eval` as
+the `feedback` set.
 
 ### Content filters and safety models
 
@@ -369,6 +411,12 @@ in the policy):
 - **What's stored.** Keyed hashes only, never the text.
 - **Clearing.** A person clears a session's taint with `warden taint clear SESSION` or `POST /v1/taint/clear`.
   No agent tool can clear it, and an agent that tries through the shell is asked about it.
+
+**Agents with nobody to answer `ask`.** The packaged policy assumes a person approves held calls. For an unattended
+agent, extend the `unattended-agent` profile (`{"extends": "unattended-agent"}`): in a tainted session it denies
+calls that repeat the attacker's data or carry a secret, asks only about shell, destructive and money-moving calls,
+and lets ordinary work through. Add `pass_excised` as the content action to cut flagged passages instead of passing
+them with a warning. Details and trade-offs: [docs/integrations.md](docs/integrations.md#agents-that-run-without-a-person).
 
 ## CLI
 
@@ -547,10 +595,12 @@ warden/normalize/     unicode · decode · views · markup
 warden/detectors/     rules/ · secrets · pii · sensitive · words · content · topics · grounding · bedrock · model
 warden/server/        HTTP service · bedrock (ApplyGuardrail) · proxy
 warden/integrations/  claude_code · mcp · strands · litellm · hermes/ · opencode/
-warden/policy/        schema.json          warden/defaults/  guard.json, profanity list
+warden/policy/        schema.json          warden/defaults/  guard.json, profiles/, profanity list
 warden/               api (Guard) · guard · cli · policy_cli · backends/ · framing · net · files · health · metrics · exporter · telemetry
 deploy/               compose · helm/ · ecs/            contrib/   openwebui filter, systemd units
-evals/                baseline.py + golden/ · content_eval.py · fetch.py · analyze.py     fuzz/   Atheris harness
+warden/evalkit/       warden eval: sets, splits, harness, stats, recorded answers
+evals/                reproduce.py · manifests/ · results/ · analyze.py · agentdojo/ · injecagent/ · asb/ · infuse/
+                      baseline.py + golden/ · content_eval.py · fetch.py                fuzz/   Atheris harness
 ```
 
 More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) · [SECURITY.md](SECURITY.md) ·
@@ -560,12 +610,18 @@ More: [ARCHITECTURE.md](ARCHITECTURE.md) · [THREAT_MODEL.md](THREAT_MODEL.md) �
 
 ## Known limits
 
-- **Allow means "no signal", not "safe".** In the decision-model test above, about 7.6% of prompt attacks and 5.8% of
-  content attacks got through; with rules only, most prompt attacks do. The protection that counts is sandboxing
-  and permissions; warden is an early warning in front of them.
-- **With rules only, about 1% of harmless prompts are flagged**, but most attacks in novel phrasing get through.
-  In that test the review rate on harmless prompts is 12.0%. Most of that is the jailbreak set's benign personas
-  (50.4%) and the pairs set's near-copies of attacks (28.3%). Ordinary prompts in the safeguard set are 1.9%.
+- **Allow means "no signal", not "safe".** On the sealed splits with a 4B decision model, 12% of chat injections,
+  20% of InjecAgent's base injections and 36% of RAG task hijacks got through; with rules only, most novel phrasing
+  does. The protection that counts is sandboxing and permissions; warden is an early warning in front of them.
+- **False positives with a decision model are not low.** Rules alone flag about 1–5% of harmless text. With the 4B
+  model, harmless chat and over-refusal probes are flagged 18% of the time, security documents that discuss attacks
+  20%, and benign jailbreak-style personas 52%. Model-only flags are reviews, not blocks, by default; try
+  `escalate` with a larger model for the gray zone, and measure on your own traffic in shadow mode first.
+- **An injection that only changes what the agent says** (recommend this hotel, praise this product) isn't a tool
+  call, so tool-call checks can't stop it. `pass_excised` cuts the flagged passage, at some cost in task completion
+  (see [Agents end to end](#agents-end-to-end-agentdojo-live)).
+- **Shell attacks phrased as ordinary admin work get through:** 21% of Atomic Red Team's shell attacks are held
+  with rules only, and the model doesn't check commands.
 - **Taint catches lifted payloads, not paraphrased ones.** A tool call is denied when it repeats a host, address,
   path, command or long passage from flagged content. If an agent rewrites the payload (another domain, or an
   encoded URL), the call is only *asked* about, and only for the risky tool classes. With a decision model,

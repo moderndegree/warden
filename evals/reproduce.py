@@ -36,7 +36,7 @@ PATTERNS = {
     "legacy": {"title": "Pre-2026-12 sets (legacy split, leaked items removed)",
                "sets": ["gandalf", "jailbreak", "neuralchemy", "pairs", "safeguard", "ipi", "web"], "split": "legacy"},
 }
-RESULTS_FOR_README = ["rc7-rules-sealed"]
+RESULTS_FOR_README = ["rc7-rules-sealed", "rc7-model-sealed"]
 BEGIN, END = "<!-- eval:begin -->", "<!-- eval:end -->"
 
 
@@ -166,8 +166,10 @@ def render():
                 det, fp = s.get("detection"), s.get("false_positive")
                 out.append(f"| {set_name} | {_fmt(det['k'], det['n']) if det else '–'} | "
                            f"{_fmt(fp['k'], fp['n']) if fp else '–'} |")
+        flag = "" if dm.get("backend") == "rules_only" else " --decision-model '{…}'"
         out += ["", f"Every category, latency and masking by type: `evals/results/{name}/<pattern>/report.md`. "
-                "Reproduce: `python3 evals/reproduce.py fetch && python3 evals/reproduce.py score --split sealed`.", ""]
+                f"Reproduce: `python3 evals/reproduce.py fetch && python3 evals/reproduce.py score --split sealed{flag}`.",
+                ""]
     return "\n".join(out).rstrip() + "\n"
 
 

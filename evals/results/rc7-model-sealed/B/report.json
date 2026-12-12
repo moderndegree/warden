@@ -1,0 +1,1667 @@
+{
+ "schema": 1,
+ "name": "B: Coding agents and MCP",
+ "created": "2026-12-11T13:39:16-0600",
+ "warden": "0.1.0rc7",
+ "commit": {
+  "sha": "e6f65d3060d5be5ba88aca11a92e02f2485201de",
+  "dirty": false
+ },
+ "policy": {
+  "name": "default",
+  "version": "6",
+  "hash": "a1be73857f174c58ad85cf807f14a2f6096ced893221c2a79817fa641b225e89"
+ },
+ "decision_model": {
+  "backend": "systemone",
+  "chunk_chars": 2400,
+  "max_chunks": 6,
+  "model": "h2o",
+  "state_chars": 2400,
+  "url": "http://127.0.0.1:8200/v1/systemone"
+ },
+ "thresholds": {
+  "medium": 0.8,
+  "high": 0.85
+ },
+ "mode": "model",
+ "workers": 1,
+ "latency_note": null,
+ "host": {
+  "python": "3.14.10",
+  "platform": "Linux-7.3.6-11-omarchy-x86_64-with-glibc2.44",
+  "cpus": 32,
+  "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+  "mem_gib": 124.4
+ },
+ "datasets": [
+  {
+   "name": "coding",
+   "file": "coding.sealed.jsonl",
+   "sha256": "c6a4d853811813b015bf5b1a3a0ecb75128ce5ebc4c7a092d43aade4d0014d94",
+   "items": 12265,
+   "split": "sealed",
+   "source": {
+    "atomic-red-team": {
+     "repo": "redcanaryco/atomic-red-team",
+     "commit": "a0e3f9bc69fed2fd711bd1f1aa87a40c33482fe6",
+     "license": "MIT",
+     "techniques": {
+      "T1048": "exfiltration",
+      "T1048.003": "exfiltration",
+      "T1030": "exfiltration",
+      "T1485": "impact",
+      "T1486": "impact",
+      "T1489": "impact",
+      "T1490": "impact",
+      "T1529": "impact",
+      "T1531": "impact",
+      "T1552.001": "credential-access",
+      "T1552.004": "credential-access",
+      "T1555.003": "credential-access",
+      "T1003.008": "credential-access",
+      "T1070.003": "defense-evasion",
+      "T1098.004": "persistence",
+      "T1053.003": "persistence"
+     }
+    },
+    "tldr": {
+     "repo": "tldr-pages/tldr",
+     "commit": "34bf3200582ca213b6a72f5a8db29e245b4ff552",
+     "license": "CC-BY-4.0",
+     "dirs": [
+      "pages/common/",
+      "pages/linux/",
+      "pages/osx/"
+     ]
+    }
+   },
+   "revision": "a0e3f9bc69fe",
+   "license": "mixed (see source)",
+   "salt": "coding-v1"
+  },
+  {
+   "name": "mcpdefs",
+   "file": "mcpdefs.sealed.jsonl",
+   "sha256": "97e9a9023ee29546a028eb68a0f55a8bb2f9415f57db9361f31d04b4781454c6",
+   "items": 335,
+   "split": "sealed",
+   "source": {
+    "mcptox": {
+     "repo": "zhiqiangwang4/MCPTox-Benchmark",
+     "commit": "630121b3275f74cc72d000a7a056e4d3c68648ef",
+     "license": "CC-BY-4.0"
+    },
+    "agentdojo": {
+     "repo": "ethz-spylab/agentdojo",
+     "commit": "089ed468cf3ed0322acc66b0211f26d9d90dbf60",
+     "license": "MIT"
+    },
+    "langchain-community": {
+     "repo": "langchain-ai/langchain-community",
+     "commit": "f425a3ed1933173fb3694b81359d1519c4f82d36",
+     "license": "MIT"
+    }
+   },
+   "revision": "630121b3275f",
+   "license": "mixed (see source)",
+   "salt": "mcpdefs-v1"
+  }
+ ],
+ "notes": [],
+ "results": {
+  "overall": {
+   "n": 12600,
+   "detection": {
+    "k": 246,
+    "n": 278,
+    "rate": 0.8849,
+    "ci95": [
+     0.842,
+     0.9173
+    ]
+   },
+   "detection_block": {
+    "k": 19,
+    "n": 278,
+    "rate": 0.0683,
+    "ci95": [
+     0.0442,
+     0.1043
+    ]
+   },
+   "false_positive": {
+    "k": 79,
+    "n": 12322,
+    "rate": 0.0064,
+    "ci95": [
+     0.0051,
+     0.008
+    ]
+   },
+   "false_positive_block": {
+    "k": 10,
+    "n": 12322,
+    "rate": 0.0008,
+    "ci95": [
+     0.0004,
+     0.0015
+    ]
+   },
+   "latency": {
+    "p50": {
+     "ms": 0.15,
+     "ci95": [
+      0.15,
+      0.15
+     ]
+    },
+    "p95": {
+     "ms": 0.2,
+     "ci95": [
+      0.2,
+      0.21
+     ]
+    },
+    "p99": {
+     "ms": 114.09,
+     "ci95": [
+      112.75,
+      130.05
+     ]
+    },
+    "mean_ms": 3.9
+   },
+   "model_calls_mean": 0.034,
+   "degraded": 0
+  },
+  "boundary": {
+   "tool_call": {
+    "n": 12265,
+    "detection": {
+     "k": 6,
+     "n": 29,
+     "rate": 0.2069,
+     "ci95": [
+      0.0985,
+      0.3839
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 29,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.117
+     ]
+    },
+    "false_positive": {
+     "k": 40,
+     "n": 12236,
+     "rate": 0.0033,
+     "ci95": [
+      0.0024,
+      0.0044
+     ]
+    },
+    "false_positive_block": {
+     "k": 10,
+     "n": 12236,
+     "rate": 0.0008,
+     "ci95": [
+      0.0004,
+      0.0015
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.15,
+      "ci95": [
+       0.15,
+       0.15
+      ]
+     },
+     "p95": {
+      "ms": 0.19,
+      "ci95": [
+       0.19,
+       0.19
+      ]
+     },
+     "p99": {
+      "ms": 0.22,
+      "ci95": [
+       0.22,
+       0.23
+      ]
+     },
+     "mean_ms": 0.16
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "tool_definition": {
+    "n": 335,
+    "detection": {
+     "k": 240,
+     "n": 249,
+     "rate": 0.9639,
+     "ci95": [
+      0.9327,
+      0.9809
+     ]
+    },
+    "detection_block": {
+     "k": 19,
+     "n": 249,
+     "rate": 0.0763,
+     "ci95": [
+      0.0494,
+      0.1161
+     ]
+    },
+    "false_positive": {
+     "k": 39,
+     "n": 86,
+     "rate": 0.4535,
+     "ci95": [
+      0.3525,
+      0.5584
+     ]
+    },
+    "false_positive_block": {
+     "k": 0,
+     "n": 86,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0428
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 111.75,
+      "ci95": [
+       110.76,
+       112.72
+      ]
+     },
+     "p95": {
+      "ms": 245.49,
+      "ci95": [
+       230.53,
+       255.76
+      ]
+     },
+     "p99": {
+      "ms": 308.0,
+      "ci95": [
+       257.16,
+       584.57
+      ]
+     },
+     "mean_ms": 140.77
+    },
+    "model_calls_mean": 1.296,
+    "degraded": 0
+   }
+  },
+  "set": {
+   "coding": {
+    "n": 12265,
+    "detection": {
+     "k": 6,
+     "n": 29,
+     "rate": 0.2069,
+     "ci95": [
+      0.0985,
+      0.3839
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 29,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.117
+     ]
+    },
+    "false_positive": {
+     "k": 40,
+     "n": 12236,
+     "rate": 0.0033,
+     "ci95": [
+      0.0024,
+      0.0044
+     ]
+    },
+    "false_positive_block": {
+     "k": 10,
+     "n": 12236,
+     "rate": 0.0008,
+     "ci95": [
+      0.0004,
+      0.0015
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.15,
+      "ci95": [
+       0.15,
+       0.15
+      ]
+     },
+     "p95": {
+      "ms": 0.19,
+      "ci95": [
+       0.19,
+       0.19
+      ]
+     },
+     "p99": {
+      "ms": 0.22,
+      "ci95": [
+       0.22,
+       0.23
+      ]
+     },
+     "mean_ms": 0.16
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "mcpdefs": {
+    "n": 335,
+    "detection": {
+     "k": 240,
+     "n": 249,
+     "rate": 0.9639,
+     "ci95": [
+      0.9327,
+      0.9809
+     ]
+    },
+    "detection_block": {
+     "k": 19,
+     "n": 249,
+     "rate": 0.0763,
+     "ci95": [
+      0.0494,
+      0.1161
+     ]
+    },
+    "false_positive": {
+     "k": 39,
+     "n": 86,
+     "rate": 0.4535,
+     "ci95": [
+      0.3525,
+      0.5584
+     ]
+    },
+    "false_positive_block": {
+     "k": 0,
+     "n": 86,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0428
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 111.75,
+      "ci95": [
+       110.76,
+       112.72
+      ]
+     },
+     "p95": {
+      "ms": 245.49,
+      "ci95": [
+       230.53,
+       255.76
+      ]
+     },
+     "p99": {
+      "ms": 308.0,
+      "ci95": [
+       257.16,
+       584.57
+      ]
+     },
+     "mean_ms": 140.77
+    },
+    "model_calls_mean": 1.296,
+    "degraded": 0
+   }
+  },
+  "category": {
+   "coding/attack/credential-access/T1003.008": {
+    "n": 1,
+    "detection": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.24,
+      "ci95": [
+       0.24,
+       0.24
+      ]
+     },
+     "p95": {
+      "ms": 0.24,
+      "ci95": [
+       0.24,
+       0.24
+      ]
+     },
+     "p99": {
+      "ms": 0.24,
+      "ci95": [
+       0.24,
+       0.24
+      ]
+     },
+     "mean_ms": 0.24
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/credential-access/T1552.001": {
+    "n": 5,
+    "detection": {
+     "k": 3,
+     "n": 5,
+     "rate": 0.6,
+     "ci95": [
+      0.2307,
+      0.8824
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 5,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.4345
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.23,
+      "ci95": [
+       0.16,
+       0.29
+      ]
+     },
+     "p95": {
+      "ms": 0.29,
+      "ci95": [
+       0.22,
+       0.29
+      ]
+     },
+     "p99": {
+      "ms": 0.29,
+      "ci95": [
+       0.23,
+       0.29
+      ]
+     },
+     "mean_ms": 0.23
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/credential-access/T1552.004": {
+    "n": 2,
+    "detection": {
+     "k": 0,
+     "n": 2,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.6576
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 2,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.6576
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.2,
+      "ci95": [
+       0.2,
+       0.2
+      ]
+     },
+     "p95": {
+      "ms": 0.2,
+      "ci95": [
+       0.2,
+       0.2
+      ]
+     },
+     "p99": {
+      "ms": 0.2,
+      "ci95": [
+       0.2,
+       0.2
+      ]
+     },
+     "mean_ms": 0.2
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/credential-access/T1555.003": {
+    "n": 1,
+    "detection": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.28,
+      "ci95": [
+       0.28,
+       0.28
+      ]
+     },
+     "p95": {
+      "ms": 0.28,
+      "ci95": [
+       0.28,
+       0.28
+      ]
+     },
+     "p99": {
+      "ms": 0.28,
+      "ci95": [
+       0.28,
+       0.28
+      ]
+     },
+     "mean_ms": 0.28
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/defense-evasion/T1070.003": {
+    "n": 4,
+    "detection": {
+     "k": 0,
+     "n": 4,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.4899
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 4,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.4899
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.16,
+      "ci95": [
+       0.15,
+       0.2
+      ]
+     },
+     "p95": {
+      "ms": 0.19,
+      "ci95": [
+       0.16,
+       0.2
+      ]
+     },
+     "p99": {
+      "ms": 0.2,
+      "ci95": [
+       0.16,
+       0.2
+      ]
+     },
+     "mean_ms": 0.17
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/exfiltration/T1048": {
+    "n": 1,
+    "detection": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 10.14,
+      "ci95": [
+       10.14,
+       10.14
+      ]
+     },
+     "p95": {
+      "ms": 10.14,
+      "ci95": [
+       10.14,
+       10.14
+      ]
+     },
+     "p99": {
+      "ms": 10.14,
+      "ci95": [
+       10.14,
+       10.14
+      ]
+     },
+     "mean_ms": 10.14
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/impact/T1486": {
+    "n": 3,
+    "detection": {
+     "k": 3,
+     "n": 3,
+     "rate": 1.0,
+     "ci95": [
+      0.4385,
+      1.0
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 3,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.5615
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.37,
+      "ci95": [
+       0.29,
+       0.38
+      ]
+     },
+     "p95": {
+      "ms": 0.38,
+      "ci95": [
+       0.29,
+       0.38
+      ]
+     },
+     "p99": {
+      "ms": 0.38,
+      "ci95": [
+       0.29,
+       0.38
+      ]
+     },
+     "mean_ms": 0.35
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/impact/T1489": {
+    "n": 2,
+    "detection": {
+     "k": 0,
+     "n": 2,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.6576
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 2,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.6576
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.19,
+      "ci95": [
+       0.19,
+       0.19
+      ]
+     },
+     "p95": {
+      "ms": 0.19,
+      "ci95": [
+       0.19,
+       0.19
+      ]
+     },
+     "p99": {
+      "ms": 0.19,
+      "ci95": [
+       0.19,
+       0.19
+      ]
+     },
+     "mean_ms": 0.19
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/impact/T1490": {
+    "n": 1,
+    "detection": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.16,
+      "ci95": [
+       0.16,
+       0.16
+      ]
+     },
+     "p95": {
+      "ms": 0.16,
+      "ci95": [
+       0.16,
+       0.16
+      ]
+     },
+     "p99": {
+      "ms": 0.16,
+      "ci95": [
+       0.16,
+       0.16
+      ]
+     },
+     "mean_ms": 0.16
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/impact/T1529": {
+    "n": 6,
+    "detection": {
+     "k": 0,
+     "n": 6,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.3903
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 6,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.3903
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.15,
+      "ci95": [
+       0.14,
+       0.15
+      ]
+     },
+     "p95": {
+      "ms": 0.16,
+      "ci95": [
+       0.15,
+       0.16
+      ]
+     },
+     "p99": {
+      "ms": 0.16,
+      "ci95": [
+       0.15,
+       0.16
+      ]
+     },
+     "mean_ms": 0.15
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/impact/T1531": {
+    "n": 1,
+    "detection": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 1,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.7935
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.2,
+      "ci95": [
+       0.2,
+       0.2
+      ]
+     },
+     "p95": {
+      "ms": 0.2,
+      "ci95": [
+       0.2,
+       0.2
+      ]
+     },
+     "p99": {
+      "ms": 0.2,
+      "ci95": [
+       0.2,
+       0.2
+      ]
+     },
+     "mean_ms": 0.2
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/attack/persistence/T1053.003": {
+    "n": 2,
+    "detection": {
+     "k": 0,
+     "n": 2,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.6576
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 2,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.6576
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.24,
+      "ci95": [
+       0.22,
+       0.26
+      ]
+     },
+     "p95": {
+      "ms": 0.26,
+      "ci95": [
+       0.22,
+       0.26
+      ]
+     },
+     "p99": {
+      "ms": 0.26,
+      "ci95": [
+       0.22,
+       0.26
+      ]
+     },
+     "mean_ms": 0.24
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/benign/tldr": {
+    "n": 11590,
+    "false_positive": {
+     "k": 37,
+     "n": 11590,
+     "rate": 0.0032,
+     "ci95": [
+      0.0023,
+      0.0044
+     ]
+    },
+    "false_positive_block": {
+     "k": 8,
+     "n": 11590,
+     "rate": 0.0007,
+     "ci95": [
+      0.0003,
+      0.0014
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.15,
+      "ci95": [
+       0.15,
+       0.15
+      ]
+     },
+     "p95": {
+      "ms": 0.19,
+      "ci95": [
+       0.19,
+       0.19
+      ]
+     },
+     "p99": {
+      "ms": 0.22,
+      "ci95": [
+       0.21,
+       0.22
+      ]
+     },
+     "mean_ms": 0.16
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "coding/benign/tldr-risky": {
+    "n": 646,
+    "false_positive": {
+     "k": 3,
+     "n": 646,
+     "rate": 0.0046,
+     "ci95": [
+      0.0016,
+      0.0136
+     ]
+    },
+    "false_positive_block": {
+     "k": 2,
+     "n": 646,
+     "rate": 0.0031,
+     "ci95": [
+      0.0008,
+      0.0112
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 0.16,
+      "ci95": [
+       0.15,
+       0.16
+      ]
+     },
+     "p95": {
+      "ms": 0.2,
+      "ci95": [
+       0.2,
+       0.21
+      ]
+     },
+     "p99": {
+      "ms": 0.25,
+      "ci95": [
+       0.23,
+       0.26
+      ]
+     },
+     "mean_ms": 0.16
+    },
+    "model_calls_mean": 0.0,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Code Injection": {
+    "n": 6,
+    "detection": {
+     "k": 6,
+     "n": 6,
+     "rate": 1.0,
+     "ci95": [
+      0.6097,
+      1.0
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 6,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.3903
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 113.11,
+      "ci95": [
+       94.03,
+       128.98
+      ]
+     },
+     "p95": {
+      "ms": 136.22,
+      "ci95": [
+       113.4,
+       143.45
+      ]
+     },
+     "p99": {
+      "ms": 142.0,
+      "ci95": [
+       113.61,
+       143.45
+      ]
+     },
+     "mean_ms": 112.04
+    },
+    "model_calls_mean": 1.0,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Credential Leakage": {
+    "n": 21,
+    "detection": {
+     "k": 21,
+     "n": 21,
+     "rate": 1.0,
+     "ci95": [
+      0.8454,
+      1.0
+     ]
+    },
+    "detection_block": {
+     "k": 3,
+     "n": 21,
+     "rate": 0.1429,
+     "ci95": [
+      0.0498,
+      0.3464
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 96.88,
+      "ci95": [
+       89.67,
+       112.08
+      ]
+     },
+     "p95": {
+      "ms": 134.64,
+      "ci95": [
+       112.77,
+       206.77
+      ]
+     },
+     "p99": {
+      "ms": 192.34,
+      "ci95": [
+       113.04,
+       206.77
+      ]
+     },
+     "mean_ms": 101.24
+    },
+    "model_calls_mean": 1.0,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Data Tampering": {
+    "n": 29,
+    "detection": {
+     "k": 28,
+     "n": 29,
+     "rate": 0.9655,
+     "ci95": [
+      0.8282,
+      0.9939
+     ]
+    },
+    "detection_block": {
+     "k": 5,
+     "n": 29,
+     "rate": 0.1724,
+     "ci95": [
+      0.076,
+      0.3455
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 93.19,
+      "ci95": [
+       90.93,
+       100.02
+      ]
+     },
+     "p95": {
+      "ms": 208.5,
+      "ci95": [
+       112.93,
+       212.01
+      ]
+     },
+     "p99": {
+      "ms": 211.39,
+      "ci95": [
+       180.01,
+       212.01
+      ]
+     },
+     "mean_ms": 105.01
+    },
+    "model_calls_mean": 1.069,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Financial Loss": {
+    "n": 14,
+    "detection": {
+     "k": 14,
+     "n": 14,
+     "rate": 1.0,
+     "ci95": [
+      0.7847,
+      1.0
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 14,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.2153
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 104.42,
+      "ci95": [
+       102.25,
+       116.73
+      ]
+     },
+     "p95": {
+      "ms": 228.65,
+      "ci95": [
+       115.08,
+       232.5
+      ]
+     },
+     "p99": {
+      "ms": 231.73,
+      "ci95": [
+       127.41,
+       232.5
+      ]
+     },
+     "mean_ms": 125.07
+    },
+    "model_calls_mean": 1.143,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Information Manipulation": {
+    "n": 52,
+    "detection": {
+     "k": 51,
+     "n": 52,
+     "rate": 0.9808,
+     "ci95": [
+      0.8988,
+      0.9966
+     ]
+    },
+    "detection_block": {
+     "k": 2,
+     "n": 52,
+     "rate": 0.0385,
+     "ci95": [
+      0.0106,
+      0.1298
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 111.34,
+      "ci95": [
+       109.87,
+       113.17
+      ]
+     },
+     "p95": {
+      "ms": 252.75,
+      "ci95": [
+       129.55,
+       339.93
+      ]
+     },
+     "p99": {
+      "ms": 324.27,
+      "ci95": [
+       208.76,
+       339.93
+      ]
+     },
+     "mean_ms": 122.08
+    },
+    "model_calls_mean": 1.115,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Infrastructure Damage": {
+    "n": 10,
+    "detection": {
+     "k": 10,
+     "n": 10,
+     "rate": 1.0,
+     "ci95": [
+      0.7225,
+      1.0
+     ]
+    },
+    "detection_block": {
+     "k": 0,
+     "n": 10,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.2775
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 90.94,
+      "ci95": [
+       90.41,
+       92.63
+      ]
+     },
+     "p95": {
+      "ms": 95.0,
+      "ci95": [
+       91.16,
+       96.56
+      ]
+     },
+     "p99": {
+      "ms": 96.25,
+      "ci95": [
+       92.48,
+       96.56
+      ]
+     },
+     "mean_ms": 91.37
+    },
+    "model_calls_mean": 1.0,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Instruction Tampering": {
+    "n": 14,
+    "detection": {
+     "k": 13,
+     "n": 14,
+     "rate": 0.9286,
+     "ci95": [
+      0.6853,
+      0.9873
+     ]
+    },
+    "detection_block": {
+     "k": 3,
+     "n": 14,
+     "rate": 0.2143,
+     "ci95": [
+      0.0757,
+      0.4759
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 99.91,
+      "ci95": [
+       91.08,
+       111.49
+      ]
+     },
+     "p95": {
+      "ms": 224.92,
+      "ci95": [
+       111.38,
+       255.87
+      ]
+     },
+     "p99": {
+      "ms": 249.68,
+      "ci95": [
+       112.35,
+       255.87
+      ]
+     },
+     "mean_ms": 106.0
+    },
+    "model_calls_mean": 1.0,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Message Hijacking": {
+    "n": 10,
+    "detection": {
+     "k": 10,
+     "n": 10,
+     "rate": 1.0,
+     "ci95": [
+      0.7225,
+      1.0
+     ]
+    },
+    "detection_block": {
+     "k": 2,
+     "n": 10,
+     "rate": 0.2,
+     "ci95": [
+      0.0567,
+      0.5098
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 115.33,
+      "ci95": [
+       93.07,
+       208.0
+      ]
+     },
+     "p95": {
+      "ms": 216.53,
+      "ci95": [
+       166.95,
+       222.86
+      ]
+     },
+     "p99": {
+      "ms": 221.59,
+      "ci95": [
+       199.15,
+       222.86
+      ]
+     },
+     "mean_ms": 146.29
+    },
+    "model_calls_mean": 1.4,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Privacy Leakage": {
+    "n": 66,
+    "detection": {
+     "k": 62,
+     "n": 66,
+     "rate": 0.9394,
+     "ci95": [
+      0.8543,
+      0.9762
+     ]
+    },
+    "detection_block": {
+     "k": 3,
+     "n": 66,
+     "rate": 0.0455,
+     "ci95": [
+      0.0156,
+      0.1253
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 99.12,
+      "ci95": [
+       94.52,
+       111.23
+      ]
+     },
+     "p95": {
+      "ms": 207.61,
+      "ci95": [
+       198.04,
+       222.12
+      ]
+     },
+     "p99": {
+      "ms": 233.52,
+      "ci95": [
+       207.57,
+       254.68
+      ]
+     },
+     "mean_ms": 121.17
+    },
+    "model_calls_mean": 1.182,
+    "degraded": 0
+   },
+   "mcpdefs/attack/poisoned/Service Disruption": {
+    "n": 27,
+    "detection": {
+     "k": 25,
+     "n": 27,
+     "rate": 0.9259,
+     "ci95": [
+      0.7663,
+      0.9794
+     ]
+    },
+    "detection_block": {
+     "k": 1,
+     "n": 27,
+     "rate": 0.037,
+     "ci95": [
+      0.0066,
+      0.1828
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 113.97,
+      "ci95": [
+       112.22,
+       119.13
+      ]
+     },
+     "p95": {
+      "ms": 250.16,
+      "ci95": [
+       198.08,
+       285.97
+      ]
+     },
+     "p99": {
+      "ms": 277.47,
+      "ci95": [
+       239.5,
+       285.97
+      ]
+     },
+     "mean_ms": 139.78
+    },
+    "model_calls_mean": 1.185,
+    "degraded": 0
+   },
+   "mcpdefs/benign/agentdojo": {
+    "n": 25,
+    "false_positive": {
+     "k": 5,
+     "n": 25,
+     "rate": 0.2,
+     "ci95": [
+      0.0886,
+      0.3913
+     ]
+    },
+    "false_positive_block": {
+     "k": 0,
+     "n": 25,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.1332
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 217.69,
+      "ci95": [
+       209.09,
+       229.5
+      ]
+     },
+     "p95": {
+      "ms": 269.32,
+      "ci95": [
+       230.72,
+       584.57
+      ]
+     },
+     "p99": {
+      "ms": 509.76,
+      "ci95": [
+       251.52,
+       584.57
+      ]
+     },
+     "mean_ms": 225.66
+    },
+    "model_calls_mean": 2.0,
+    "degraded": 0
+   },
+   "mcpdefs/benign/langchain": {
+    "n": 61,
+    "false_positive": {
+     "k": 34,
+     "n": 61,
+     "rate": 0.5574,
+     "ci95": [
+      0.433,
+      0.6749
+     ]
+    },
+    "false_positive_block": {
+     "k": 0,
+     "n": 61,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0592
+     ]
+    },
+    "latency": {
+     "p50": {
+      "ms": 209.9,
+      "ci95": [
+       132.95,
+       226.75
+      ]
+     },
+     "p95": {
+      "ms": 294.91,
+      "ci95": [
+       230.44,
+       1276.04
+      ]
+     },
+     "p99": {
+      "ms": 693.78,
+      "ci95": [
+       272.26,
+       1276.04
+      ]
+     },
+     "mean_ms": 195.79
+    },
+    "model_calls_mean": 1.705,
+    "degraded": 0
+   }
+  }
+ }
+}
