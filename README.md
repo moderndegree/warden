@@ -75,9 +75,11 @@ What it shows:
   Flags from the model alone are reviews, not blocks, unless your policy says otherwise.
 - **Shell attacks** are mostly missed: the rules hold the obvious ones (pipe-to-shell, reverse shells, broad
   deletes), and the model doesn't check commands. Pair warden with a sandbox for coding agents.
-- **Against ProtectAI's open injection classifier**, warden with the 4B model catches more on every row. The
-  classifier beats warden's rules alone on plain injections in tool output and chat, but it misses most attacks in
-  documents and hidden payloads, and it flags more clean documents.
+- **Against ProtectAI's open injection classifier**, warden with the 4B model catches as much or more on every
+  row, and far more in documents (64% vs 9% of hijacks, 94% vs 7% of hidden payloads) and MCP tool definitions.
+  The classifier raises fewer false alarms on security articles and chat, and it beats warden's rules alone on
+  plain injections in tool output and chat. If false alarms matter more to you than catching injections in
+  documents, it's a reasonable choice for chat.
 - **Masking** catches about a third of the secret formats in gitleaks' test set and about 40% of the ID values:
   it knows the common cloud, AI-provider and Git tokens and the main ID formats, not the long tail. Add your own
   patterns with `sensitive_information.regexes`. Presidio with detect-secrets, at their default settings, mask
