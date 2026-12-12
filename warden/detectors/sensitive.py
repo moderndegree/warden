@@ -26,6 +26,8 @@ import re
 
 from ..core.prefilter import Prefiltered, fold
 from .pii import CARD, luhn
+from .secret_formats import GLOBAL_ALLOW_REGEXES, GLOBAL_STOPWORDS
+from .secret_formats import RULES as GITLEAKS_RULES
 from .secrets import SECRET_RULES, _entropy, _mask
 
 _I = re.IGNORECASE
@@ -185,6 +187,42 @@ ENTITIES = [Entity(SECRET_TYPES[fid], "secret", title, rx) for fid, title, rx in
            re.compile(r"\b(?:aged?\s*(?:is\s+|:\s*)?\d{1,3}\b|\d{1,3}\s*(?:years?|yrs?)[\s-]old)\b", _I)),
 ]
 
+
+
+class SecretFormat:
+    """One gitleaks rule as a masking entity (type SECRET): runs only when one of its keywords is in the text, masks
+    the first group that matched (else the whole match), and drops a value under its entropy floor or on an
+    allowlist."""
+    __slots__ = ("type", "kind", "title", "rx", "entropy", "keywords", "allow", "stop")
+
+    def __init__(self, rid, pattern, ignorecase, entropy, keywords, allow, stop):
+        self.type, self.kind, self.title = "SECRET", "secret", rid.replace("-", " ")
+        self.rx = re.compile(pattern, re.IGNORECASE if ignorecase else 0)
+        self.entropy, self.keywords, self.stop = entropy, keywords, stop + _GLOBAL_STOP
+        self.allow = [re.compile(a) for a in allow] + _GLOBAL_ALLOW
+
+    def spans(self, text, folded):
+        if self.keywords and not any(k in folded for k in self.keywords):
+            return []
+        out = []
+        for m in self.rx.finditer(text):
+            g = next((i for i in range(1, (m.re.groups or 0) + 1) if m.group(i)), 0)
+            s, e = m.span(g)
+            v = text[s:e]
+            if e <= s or (self.entropy and _entropy(v) < self.entropy):
+                continue
+            low = v.lower()
+            if any(w in low for w in self.stop) or any(a.search(v) for a in self.allow):
+                continue
+            out.append((s, e))
+        return out
+
+
+_GLOBAL_ALLOW = [re.compile(a) for a in GLOBAL_ALLOW_REGEXES]
+_GLOBAL_STOP = GLOBAL_STOPWORDS
+SECRET_FORMATS = [SecretFormat(*r) for r in GITLEAKS_RULES]
+ENTITIES += SECRET_FORMATS
+
 PII_TYPES = sorted({e.type for e in ENTITIES if e.kind == "pii"})
 SECRET_TYPES_ALL = sorted({e.type for e in ENTITIES if e.kind == "secret"})
 NER_ONLY = ("NAME", "ADDRESS")
@@ -255,7 +293,7 @@ class SensitiveInfo:
                 if act in ACTIONS:
                     hits.append((s, t, typ, act, typ.replace("_", " ").title()))
         rank = {"block": 2, "mask": 1, "detect_only": 0}
-        generic = ("HIGH_ENTROPY_TOKEN", "URL", "PHONE")     # lose ties to a specific type over the same span
+        generic = ("HIGH_ENTROPY_TOKEN", "URL", "PHONE", "SECRET")     # lose ties to a specific type over the same span
         # The strongest action wins an overlap (a masked key inside a detect-only URL is still masked); within an
         # action, leftmost-longest, and a generic type loses a tie to a specific one.
         hits.sort(key=lambda h: (-rank[h[3]], h[0], -(h[1] - h[0]), h[2] in generic))

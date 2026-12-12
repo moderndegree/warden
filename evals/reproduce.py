@@ -59,6 +59,19 @@ def cmd_fetch(_):
     return run([sys.executable, "-I", "evals/splits.py", "verify"])
 
 
+def _record_overlap(path):
+    """Note in a warden report which test data warden's own rules come from: its secret formats are gitleaks'
+    rules, and the egress secrets are generated from the same rules, so that row isn't held out for warden."""
+    sys.path.insert(0, str(ROOT))
+    try:
+        from warden.detectors.secret_formats import GITLEAKS
+    except ImportError:
+        return
+    rep = json.loads(path.read_text())
+    rep["trained_on"] = [f"egress/attack:gitleaks {GITLEAKS['tag']}"]
+    path.write_text(json.dumps(rep, indent=2) + "\n")
+
+
 def cmd_score(args):
     name = args.name or f"{'model' if args.decision_model else 'rules'}-{args.split}"
     for key, p in PATTERNS.items():
@@ -74,6 +87,7 @@ def cmd_score(args):
             cmd += ["--answers", str(RESULTS / name / "answers.sqlite")] + (["--replay"] if args.replay else [])
         if run(cmd) != 0:
             return 1
+        _record_overlap(RESULTS / name / key / "report.json")
     if not args.pattern:
         (RESULTS / name / "complete").write_text("")      # every pattern scored: the README may use this run
     return 0
@@ -191,11 +205,13 @@ def _short(k, n):
     return f"{100 * k / n:.0f}% [{100 * lo:.0f}–{100 * hi:.0f}]"
 
 
-def _trained(rep, set_name, test):
-    """True when the baseline in `rep` lists training data from this row's set and categories."""
-    for t in (rep.get("baseline") or {}).get("trained_on", []):
-        s, _, cat = t.partition(":")
-        if s == set_name and test(cat):
+def _trained(rep, set_name, label, test):
+    """True when the report lists training data (or, for warden, rule sources) from this row's set, label and
+    categories. Entries are `set:category` or `set/label:category`."""
+    for t in rep.get("trained_on", []) + (rep.get("baseline") or {}).get("trained_on", []):
+        where, _, cat = t.partition(":")
+        s, _, lab = where.partition("/")
+        if s == set_name and lab in ("", label) and test(cat):
             return True
     return False
 
@@ -221,7 +237,7 @@ def render():
                 continue
             k, n = _sum(reps[pat], set_name, label, test, metric)
             cell = _short(k, n)
-            if n and _trained(reps[pat], set_name, test):
+            if n and _trained(reps[pat], set_name, label, test):
                 cell += " †"
                 marked = True
             cells.append(cell)
@@ -233,7 +249,7 @@ def render():
     notes = ["↑ higher is better, ↓ lower is better. 95% Wilson intervals in brackets. – : not something that tool "
              "checks."]
     if marked:
-        notes.append("† the tool was trained on data from this row's source, so the number isn't held out for it.")
+        notes.append("† not held out for that tool: it was trained on, or its rules come from, this row's source.")
     runs = []
     for head, name, reps in cols:
         r0 = next(iter(reps.values()))

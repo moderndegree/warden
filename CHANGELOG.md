@@ -9,6 +9,13 @@ Add your change under **Unreleased** in the same pull request.
 ## Unreleased
 
 ### Added
+- **gitleaks' secret formats**: 213 of the 222 rules in gitleaks v8.30.1 (MIT), generated into
+  `warden/detectors/secret_formats.py` by `tools/gen_secret_formats.py`, mask as `{SECRET}` and make a tool call
+  that carries one ask for approval. Rules that match file paths, that Python's backtracking engine runs in
+  super-linear time, or that mask anything after a word like "key" are left out, each with its reason. On the egress
+  dev split, warden now detects 56% of items with secrets or personal data (27% before) with the same false
+  alarms on clean code, configs and logs (5.7%). Because the egress test secrets are generated from the same
+  rules, the README marks that row as not held out for warden.
 - `evals/baselines/run.py`: score other guardrails on warden's evaluation sets with the same harness and reports
   (ProtectAI's injection classifier, Llama Prompt Guard 2, Presidio + detect-secrets, and Amazon Bedrock Guardrails
   with `--estimate` to count text units before spending anything). The README's table puts them beside warden.

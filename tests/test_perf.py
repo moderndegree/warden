@@ -49,6 +49,22 @@ class Perf(unittest.TestCase):
                     slow.append(e.type)
         self.assertEqual(slow, [])
 
+    def test_secret_formats_linear_on_their_keywords(self):
+        """gitleaks patterns are written for Go's linear-time engine; each kept one, on runs of its own keywords."""
+        from warden.detectors.sensitive import ENTITIES, SecretFormat
+        slow = []
+        for e in ENTITIES:
+            if not isinstance(e, SecretFormat):
+                continue
+            for k in e.keywords[:4]:
+                n = 50000 // (len(k) + 1)
+                for s in ((k + " ") * n, (k + "=") * n, k + "=" + "a" * 50000, k + "\n" + "a\n" * 25000):
+                    t0 = time.perf_counter()
+                    list(e.rx.finditer(s))
+                    if time.perf_counter() - t0 > 0.25 * float(os.environ.get("WARDEN_PERF_FACTOR", "1")):
+                        slow.append(e.title)
+        self.assertEqual(slow, [])
+
 
 # Rules-only latency budgets. Measured on one core of a recent desktop CPU: 1 KB p95 2.1 ms, 10 KB p95 15.7 ms.
 # The budgets leave ~2.5x headroom. Slower machines and CI

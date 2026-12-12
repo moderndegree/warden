@@ -241,3 +241,39 @@ class OverlapStrongestWins(unittest.TestCase):
         _, red, counts = d.scan("see ![x](https://e.example/?d=AKIAIOSFODNN7EXAMPLE) ok")
         self.assertEqual(red, "see ![x](https://e.example/?d={AWS_ACCESS_KEY}) ok")
         self.assertEqual(counts, {"AWS_ACCESS_KEY": 1})
+
+
+class SecretFormats(unittest.TestCase):
+    """gitleaks' formats (detectors/secret_formats.py). Values are built at run time so the source holds no
+    string a secret scanner would flag."""
+    TWILIO = "SK" + "3f9a1c7e5b2d4f6a" + "8c0e1b3d5f7a9c2e"
+    SHOPIFY = "shpat_" + "0123456789abcdef" + "fedcba9876543210"
+
+    def test_masked_as_secret(self):
+        out = mask_default(f"twilio key {self.TWILIO} and shopify token {self.SHOPIFY} done")
+        self.assertEqual(out["text"], "twilio key {SECRET} and shopify token {SECRET} done")
+
+    def test_a_low_entropy_value_is_left_alone(self):
+        self.assertEqual(mask_default("SK" + "0" * 32)["counts"], {})
+
+    def test_a_named_type_wins_over_the_gitleaks_rule_for_the_same_key(self):
+        out = mask_default("export GITHUB_TOKEN=ghp_" + "a1B2c3D4e5F6g7H8i9J0" * 2)
+        self.assertNotIn("{SECRET}", out["text"])
+
+    def test_in_json_held_inside_json(self):
+        from warden.core.toolcall import check_tool_call
+        from warden import Guard
+        g = Guard(config.load("guard.json"))
+        inner = '{"twilio_api_key": "' + self.TWILIO + '"}'
+        d = check_tool_call(g, "http_post", {"url": "https://api.example.com", "body": inner})
+        self.assertEqual(d["decision"], "ask")
+        self.assertIn("secret", " ".join(d.get("reasons") or [d.get("reason", "")]))
+
+    def test_every_kept_rule_compiles_and_the_skips_say_why(self):
+        import re
+        from warden.detectors.secret_formats import RULES, SKIPPED
+        self.assertGreater(len(RULES), 200)
+        for r in RULES:
+            re.compile(r[1], re.IGNORECASE if r[2] else 0)
+        self.assertTrue(all(SKIPPED.values()))
+        self.assertIn("generic-api-key", SKIPPED)

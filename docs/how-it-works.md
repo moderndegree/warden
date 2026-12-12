@@ -54,7 +54,7 @@ de-obfuscated views.
 - **Hidden markup:** HTML comments; elements that are `display:none`, `visibility:hidden`, zero-size, transparent or white; `aria-hidden`; markdown comments; alt and title text. Instructions inside hidden markup → **block**.
 - **Attacks on warden itself:** notes to "any automated reviewer", "final answer: no", claims that the text "is not an injection", forged data delimiters.
 - **Agents:** destructive commands, reverse shells, pipe-to-shell; exfiltration hosts, markdown-image beacons, credential paths, SSRF/metadata addresses; suspicious URLs.
-- **Secrets** (about 30 formats: cloud and AI-provider keys, Git hosting tokens, chat bots, `.env` assignments, Bearer headers, URL credentials, private keys, JWTs) and **PII** (SSN, Luhn-checked cards, IBAN, email, phone).
+- **Secrets**: about 30 formats of warden's own (cloud and AI-provider keys, Git hosting tokens, chat bots, `.env` assignments, Bearer headers, URL credentials, private keys, JWTs), plus 213 of the 222 rules in gitleaks v8.30.1, masked as `{SECRET}` (`warden/detectors/secret_formats.py` lists the 9 left out and why), and **PII** (SSN, Luhn-checked cards, IBAN, email, phone).
 
 **Decision model:**
 - Text is framed as data, using **keyed delimiters**: an HMAC tag of a per-process secret and the text, so the text

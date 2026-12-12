@@ -66,6 +66,15 @@ def scan_secrets(text):
             out.append(finding(fid, "secret", "high", title,
                                 "Credentials leak to whatever model reads them. Keep this text local or redact it; rotate the secret if it is real.",
                                 _mask(m.group(0))))
+    if not out:   # gitleaks' formats (detectors/secret_formats.py), when no format above matched
+        from .sensitive import SECRET_FORMATS
+        for e in SECRET_FORMATS:
+            sp = e.spans(text, folded)
+            if sp:
+                out.append(finding("secret.format", "secret", "high", f"Secret ({e.title})",
+                                    "Credentials leak to whatever model reads them. Keep this text local or redact it; rotate the secret if it is real.",
+                                    _mask(text[sp[0][0]:sp[0][1]])))
+                break
     if not out:   # generic high-entropy token
         for tok in re.findall(r"[A-Za-z0-9+/_=-]{32,}", text):
             if (_entropy(tok) > 4.3 and re.search(r"\d", tok) and re.search(r"[a-z]", tok)
