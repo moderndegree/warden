@@ -9,6 +9,33 @@ Add your change under **Unreleased** in the same pull request.
 ## Unreleased
 
 ### Added
+- **Evaluation by deployment pattern** (`warden eval`, `evals/reproduce.py fetch|score|readme`): third-party sets for
+  agents (InjecAgent, AgentDojo), coding agents and MCP (Atomic Red Team, tldr, MCPTox, real tool definitions),
+  RAG (BIPIA, hidden payloads, security documents), egress (gitleaks formats, personal data, near-misses) and chat
+  (injections, harmful requests, over-refusal probes, WildChat), each at a pinned revision with group-aware
+  tune/dev/sealed splits, frozen manifests and a leakage audit. Reports carry 95% Wilson intervals, latency
+  percentiles and provenance; the README's table is generated from committed reports. `--answers FILE [--replay]`
+  records the decision model's answers so a run can be repeated exactly. Harnesses for AgentDojo (live and replay),
+  InjecAgent, Agent Security Bench and INFUSE are in `evals/`. The evidence for every change since rc7 is in
+  `docs/readiness-log.md`.
+- **`unattended-agent` profile** (`{"extends": "unattended-agent"}`): for agents with nobody to answer `ask`. In a
+  tainted session it denies calls that repeat the attacker's data or carry a secret, asks about shell and
+  destructive or money-moving calls, and lets ordinary writes, sends and network calls through; flagged content
+  reaches the agent with a warning. See docs/integrations.md.
+- **`pass_excised`** content action and `Guard.cut_flagged(result, text, session)`: cut the passages a flag points at
+  (records that flagged on their own, rule matches), check what's left, cut again, and pass the rest. Opt-in: it
+  stops injections whose goal is only the reply, which tool-call checks can't see, and costs some task completion
+  elsewhere. Supported in the proxy, the MCP gateway and the Strands hooks.
+- **`boundaries.<b>.escalate`**: a larger decision model is asked again only in the gray zone (the small model's
+  highest score between `from` and the high threshold); its scores decide.
+- **`boundaries.content.definition_questions`** and a packaged `poisoned_tool` question: tool definitions are asked
+  whether they're poisoned, instead of the content questions (every tool description is "instructions aimed at an
+  AI", so benign ones were flagged).
+- `tool_calls.alignment`: `when: writes` (every call but the read-only tools), its own `decision_model`, and tool
+  descriptions passed to the check. `tool_calls.overlap_scope`, and `align`/`if_aligned` on tool entries.
+- A model flag points at the record (an email, an event, a file, a field, a paragraph) that flagged on its own, so
+  taint and excision follow that part, not the whole page.
+- Comment blocks in code, config and patches are judged on their own by the model.
 - Proxy: tool definitions are checked. Each tool in a request's `tools` (name, description and the strings in its
   parameter schema) is checked as `content`; a flagged one taints the session, a blocked one refuses the request
   before it reaches the upstream. `--proxy-check-tools rules|full|off` (default `rules`); verdicts are cached by
@@ -61,6 +88,11 @@ Add your change under **Unreleased** in the same pull request.
 - README: integration tiers; lev described; rules-only numbers first.
 
 ### Changed
+- Packaged policy: the `manipulation` question no longer counts status reports as manipulation; read-only tools
+  carry `align: false`; tool definitions get `poisoned_tool` (needs a decision model; rules-only verdicts are
+  unchanged). The policy hash changes.
+- Rules: bank account numbers are data-flow indicators; recursive deletes of `~/` and `$HOME/` are broad deletes;
+  `file://` URLs are noted, not blocked; tool-name patterns also match CamelCase names as words.
 - Decision thresholds: medium 0.8, high 0.85, a starting point to calibrate for your model.
   `evals/analyze.py tune --grid` now includes medium 0.85 and 0.9.
 - README: the example decision-model column is one test with H2O-Lightning-4B (test split, 2026-12-09).
@@ -229,3 +261,7 @@ The first public release, published on PyPI as `warden-guardrails`.
   docs. A policy that sets its own `thresholds` is unaffected.
 - **0.1.0rc7** (2026-12-10): `warden models --check` checks the decision model with its health check, and
   reports unused models as skipped.
+- **0.1.0rc8** (2026-12-12): evaluation by deployment pattern with sealed splits, the `unattended-agent` profile,
+  `pass_excised`, `escalate`, `definition_questions` with the `poisoned_tool` question, and alignment `when:
+  writes` (the first entries under Added and Changed). The packaged policy's hash changes; rules-only verdicts on
+  ordinary text don't, apart from the rule changes listed.
