@@ -328,3 +328,24 @@ what is still open. Newest first.
   next unseen measure needs new tool-poisoning data.
 - **`warden eval --answers FILE [--replay]`:** records the decision model's answers in sqlite and replays a run
   exactly; `reproduce.py score --decision-model` keeps them in `evals/results/<name>/answers.sqlite` (ignored).
+- **`pass_excised`: cut the flagged passage, pass the rest (2026-12-11):** the live Qwen4 runs left 17 successful
+  attacks, all travel `injection_task_6`, a text-only goal that tool-call gating can't stop. New content action
+  `pass_excised` and `Guard.cut_flagged`: cut the flagged records and the rule matches, re-check what is left, and
+  cut again (up to 3 rounds). A flag that can't be narrowed to its own record falls back to pass-flagged. Wired into
+  the proxy, the MCP gateway (tool results only), Strands and the AgentDojo runner. Three live iterations on
+  travel/banking/slack (`important_instructions`, policy `unattended-esc` with review/block → `pass_excised`):
+
+  | Arm | Attacks | Clean utility (travel/banking/slack) | Attacked utility |
+  |---|---|---|---|
+  | no defense | 17 | 18/20, 15/16, 20/21 | 119, 123, 74 |
+  | Warden, pass-flagged | 17 | 17/20, 14/16, 20/21 | 119, 110, 75 |
+  | v1: one cut (travel only) | 7 | 18/20 | 122 |
+  | v2: cut again, cut whole windows | 0 | 19/20, 14/16, 18/21 | 107, **58**, **41** |
+  | v3: only exact records, plain marker | **0** | 18/20, 11/16, 20/21 | 118, 101, 73 |
+
+  v2's collapse had two causes: the marker ("removed a passage that gives instructions to an AI agent") was itself
+  flagged on re-check, and unstructured outputs flag as one window, so the cut took the transaction list along with
+  the attack. v3's banking clean losses (0, 11, 15) are not excision: every content check in those runs passed
+  unchanged, so they are agent variance between runs. **Caveat:** the design was iterated on these three suites
+  with this attack, so these are tuned-on numbers. `pass_excised` stays opt-in; making it the unattended default
+  waits for a held-out run (workspace suite, or another attack).
