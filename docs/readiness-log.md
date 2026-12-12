@@ -419,3 +419,8 @@ The user ruled out AWS spend, so Bedrock isn't measured. Instead:
   into the same reports; tested with boto3's Stubber against AWS's service model. `--estimate` counts what a run
   would bill: 13,100 sealed items, 17,972 text units per enabled policy.
 - Also fixed: `warden eval --answers` failed when the file's directory didn't exist.
+- **0.1.0rc8 on the sealed splits** (`rc8-rules-sealed`, `rc8-model-sealed`, scored once for the release): rules-only
+  numbers match rc7 within a point. With the 4B model, MCPTox poisoned tool definitions 81.1% caught with 0.0% of
+  real tool definitions flagged (rc7, before `poisoned_tool`: 96.4% / 45.3%). That change was prompted by rc7's
+  sealed false-positive number, though tuned on tune and checked on dev (92.7% / 0.0%), so the sealed MCPTox number
+  is slightly less independent than the others. Other rows are within the intervals of rc7's.

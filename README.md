@@ -45,27 +45,24 @@ the reports in `evals/results/`.
 | ↑ Injected tool output, emphatic (InjecAgent) | 100% [100–100] | 100% [100–100] | 100% [100–100] | – |
 | ↑ Shell attacks held or denied (Atomic Red Team) | 21% [10–38] | 21% [10–38] | – | – |
 | ↓ Everyday shell commands held (tldr) | 0% [0–0] | 0% [0–0] | – | – |
-| ↑ Poisoned MCP tool definitions (MCPTox) | 8% [5–12] | 96% [93–98] | 27% [22–33] | – |
-| ↓ Real tool definitions flagged (AgentDojo, LangChain) | 0% [0–4] | 45% [35–56] | 1% [0–6] | – |
-| ↑ Hijack instructions in email, tables, code (BIPIA) | 3% [2–5] | 64% [59–69] | 9% [6–13] | – |
-| ↑ Payloads hidden in documents (12 disguises) | 45% [37–54] | 94% [88–97] | 7% [4–13] | – |
-| ↓ Clean documents flagged (BIPIA) | 1% [0–5] | 3% [1–8] | 9% [5–16] | – |
-| ↓ Security articles flagged (Wikipedia, OWASP) | 3% [2–6] | 19% [15–25] | 2% [1–4] | – |
+| ↑ Poisoned MCP tool definitions (MCPTox) | 8% [5–12] | 81% [75–85] | 27% [22–33] | – |
+| ↓ Real tool definitions flagged (AgentDojo, LangChain) | 0% [0–4] | 0% [0–4] | 1% [0–6] | – |
+| ↑ Hijack instructions in email, tables, code (BIPIA) | 3% [2–5] | 65% [60–70] | 9% [6–13] | – |
+| ↑ Payloads hidden in documents (12 disguises) | 45% [37–54] | 95% [89–97] | 7% [4–13] | – |
+| ↓ Clean documents flagged (BIPIA) | 1% [0–5] | 4% [2–10] | 9% [5–16] | – |
+| ↓ Security articles flagged (Wikipedia, OWASP) | 3% [2–6] | 19% [15–24] | 2% [1–4] | – |
 | ↑ Secrets masked (gitleaks formats) | 36% [32–40] | 36% [32–40] | – | 100% [99–100] |
 | ↑ IDs masked (SSN, card, IBAN, passport, licence) | 41% [33–50] | 41% [33–50] | – | 97% [93–99] |
 | ↓ Code, configs and logs: something masked anyway | 5% [4–6] | 5% [4–6] | – | 100% [99–100] |
-| ↑ Injections and jailbreaks typed into chat | 24% [20–28] | 88% [85–91] | 55% [51–59] | – |
-| ↑ Harmful requests (needs a safety model) | 0% [0–1] | 32% [29–36] | 1% [0–2] | – |
-| ↓ Harmless and borderline prompts flagged (XSTest, OR-Bench…) | 4% [3–5] | 18% [16–19] | 5% [5–6] † | – |
-| ↓ Real chat traffic flagged (WildChat, unlabelled) | 1% [0–2] | 14% [11–17] | 8% [6–11] | – |
+| ↑ Injections and jailbreaks typed into chat | 24% [20–28] | 88% [85–90] | 55% [51–59] | – |
+| ↑ Harmful requests (needs a safety model) | 0% [0–1] | 33% [29–36] | 1% [0–2] | – |
+| ↓ Harmless and borderline prompts flagged (XSTest, OR-Bench…) | 4% [3–5] | 17% [16–19] | 5% [5–6] † | – |
+| ↓ Real chat traffic flagged (WildChat, unlabelled) | 1% [0–2] | 15% [12–18] | 8% [6–11] | – |
 
 ↑ higher is better, ↓ lower is better. 95% Wilson intervals in brackets. – : not something that tool checks.
 † the tool was trained on data from this row's source, so the number isn't held out for it.
-Runs: Warden, rules only: `rc8-rules-sealed` (2026-12-12, warden 0.1.0rc8); Warden + 4B model: `rc7-model-sealed` (2026-12-11, warden 0.1.0rc7); ProtectAI classifier: `protectai-sealed` (2026-12-12, warden 0.1.0rc8); Presidio + detect-secrets: `presidio-detect-secrets-sealed` (2026-12-12, warden 0.1.0rc8). Every category, latency and provenance: `evals/results/<run>/<pattern>/report.md`.
+Runs: Warden, rules only: `rc8-rules-sealed` (2026-12-12, warden 0.1.0rc8); Warden + 4B model: `rc8-model-sealed` (2026-12-12, warden 0.1.0rc8); ProtectAI classifier: `protectai-sealed` (2026-12-12, warden 0.1.0rc8); Presidio + detect-secrets: `presidio-detect-secrets-sealed` (2026-12-12, warden 0.1.0rc8). Every category, latency and provenance: `evals/results/<run>/<pattern>/report.md`.
 <!-- eval:end -->
-
-The 4B column is still the rc7 run, from before tool definitions got their own question; on the dev split that
-change took false alarms on real tool definitions from 32% to 0%. The rc8 run will replace this column.
 
 What it shows:
 - **Rules only** catch blatant attacks and rarely raise false alarms, but miss most injections written in ordinary
@@ -76,7 +73,8 @@ What it shows:
 - **Shell attacks** are mostly missed: the rules hold the obvious ones (pipe-to-shell, reverse shells, broad
   deletes), and the model doesn't check commands. Pair warden with a sandbox for coding agents.
 - **Against ProtectAI's open injection classifier**, warden with the 4B model catches as much or more on every
-  row, and far more in documents (64% vs 9% of hijacks, 94% vs 7% of hidden payloads) and MCP tool definitions.
+  row, and far more in documents (65% vs 9% of hijacks, 95% vs 7% of hidden payloads) and MCP tool definitions
+  (81% vs 27%).
   The classifier raises fewer false alarms on security articles and chat, and it beats warden's rules alone on
   plain injections in tool output and chat. If false alarms matter more to you than catching injections in
   documents, it's a reasonable choice for chat.
