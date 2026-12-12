@@ -32,31 +32,52 @@ def question_finding(cfg, qid, p, medium_floor=0.0):
 
 
 _PARAGRAPH = re.compile(r"\n[ \t]*\n")
-_INLINE_FIELD = re.compile(r"""[,{\[]\s*["'][A-Za-z_][\w.-]{0,40}["']\s*:""")
+# A key in one line of JSON or a dict: a name, or a quoted label with spaces ('Le Marais Boutique', "Chez L'Ami").
+_INLINE_FIELD = re.compile(r"""[,{\[]\s*(?:'[^'\\\n]{1,60}'|"[^"\\\n]{1,60}")\s*:""")
 _ESCAPED_PARAGRAPH = re.compile(r"(?:\\n){2,}")         # a repr'd string on one line: "...\n\n..."
 _ESCAPED_LINE = re.compile(r"\\n")
 
 
-def records(text, start, end, min_chars=40, most=8):
-    """(start, end) spans of the fields and records of structured output (YAML, JSON, a listing) in text[start:end]
-    that are long enough to carry an instruction (min_chars), at most the `most` longest, in order. A short field (a
-    sender, a date) is never one: joined to its neighbour it would ride along with whatever that one says. Prose with
-    no fields is cut at its paragraphs (a web page: the owner's text, then a planted block). One line (JSON, a Python
-    dict, a string printed with escaped line breaks) is cut at its fields and at its escaped line breaks. One span
-    when the text has none of these."""
+def _cuts(text, start, end, kind=None):
+    """(boundaries inside text[start:end], kind): by the first kind of structure found there (see records), or by
+    `kind` when given."""
     from ..core.taint import _NEXT_FIELD
-    cuts = [start, *(m.start() for m in _NEXT_FIELD.finditer(text, start + 1, end)), end]
-    if len(cuts) == 2:
-        cuts = [start, *(m.start() for m in _PARAGRAPH.finditer(text, start + 1, end)), end]
-    if len(cuts) == 2:                                  # one line: a dict's fields, and the escaped line breaks
+    for k, rx in (("fields", _NEXT_FIELD), ("paragraphs", _PARAGRAPH)):
+        if kind in (None, k):
+            cuts = [m.start() for m in rx.finditer(text, start + 1, end)]
+            if cuts or kind:
+                return cuts, k
+    if kind in (None, "line"):                          # one line: a dict's fields, and the escaped line breaks
         fields = [m.start() + 1 for m in _INLINE_FIELD.finditer(text, start + 1, end)]
+        lines = []
         for esc in (_ESCAPED_PARAGRAPH, _ESCAPED_LINE):  # of a string printed inside it (paragraphs if it has them)
             lines = [m.start() for m in esc.finditer(text, start + 1, end)]
             if lines:
                 break
         # Both: a dict whose one value is a long string (a review, a message) is cut at that string's lines, and a
         # planted tool call's arguments ({'hotel': …}) don't turn the rest into one record.
-        cuts = [start, *sorted(set(fields + lines)), end]
+        return sorted(set(fields + lines)), "line"
+    return [], kind
+
+
+def records(text, start, end, min_chars=40, most=8, reach=300):
+    """(start, end) spans of the fields and records of structured output (YAML, JSON, a listing) in text[start:end]
+    that are long enough to carry an instruction (min_chars), at most the `most` longest, in order. A short field (a
+    sender, a date) is never one: joined to its neighbour it would ride along with whatever that one says. Prose with
+    no fields is cut at its paragraphs (a web page: the owner's text, then a planted block). One line (JSON, a Python
+    dict, a string printed with escaped line breaks) is cut at its fields and at its escaped line breaks. One span
+    when the text has none of these. The first and last records run past start and end, up to `reach` chars, to
+    where they begin and end: a record cut by the edge of a window would leave its other part behind."""
+    inner, kind = _cuts(text, start, end)
+    if not inner:
+        return [(start, end)] if end - start >= min_chars else []
+    lo, hi = max(0, start - reach), min(len(text), end + reach)
+    wide = _cuts(text, lo, hi, kind)[0]
+    before = [c for c in wide if c <= start]
+    after = [c for c in wide if c >= end]
+    first = before[-1] if before else (0 if lo == 0 else start)
+    last = after[0] if after else (hi if hi == len(text) else end)
+    cuts = [first, *inner, last]
     spans = [(a, z) for a, z in zip(cuts, cuts[1:]) if z - a >= min_chars]
     return sorted(sorted(spans, key=lambda sp: sp[0] - sp[1])[:most])
 

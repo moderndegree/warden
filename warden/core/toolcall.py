@@ -257,12 +257,27 @@ def excise(guard_result, text, marker=EXCISED, exact_only=False):
         return None                    # a partial cut could leave the part that was meant: don't pretend
     if not cuts:
         return text
-    out, pos = [], 0
+    # A marker left by an earlier round counts as a cut, so this round's cut next to it joins up with it.
+    i = text.find(marker)
+    while i >= 0:
+        cuts.append((i, i + len(marker)))
+        i = text.find(marker, i + len(marker))
+    merged = []
     for a, z in sorted(cuts):
-        if z <= pos:
-            continue
-        a = max(a, pos)
+        # Touching or overlapping cuts are one, and so are two cuts with only a short stretch of the same line
+        # between them: a scrap too short to be a record of its own (a planted call's arguments) goes with them.
+        if merged and (a <= merged[-1][1] or _scrap(text[merged[-1][1]:a])):
+            merged[-1] = (merged[-1][0], max(merged[-1][1], z))
+        else:
+            merged.append((a, z))
+    out, pos = [], 0
+    for a, z in merged:
         out += [text[pos:a], marker]
         pos = z
     out.append(text[pos:])
     return "".join(out)
+
+
+def _scrap(gap, most=80):
+    """True when `gap`, between two cuts, is a short piece of one line: no line break, real or escaped."""
+    return len(gap) < most and "\n" not in gap and "\\n" not in gap
