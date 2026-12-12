@@ -36,7 +36,14 @@ PATTERNS = {
     "legacy": {"title": "Pre-2026-12 sets (legacy split, leaked items removed)",
                "sets": ["gandalf", "jailbreak", "neuralchemy", "pairs", "safeguard", "ipi", "web"], "split": "legacy"},
 }
-RESULTS_FOR_README = ["rc7-rules-sealed", "rc7-model-sealed"]
+# README comparison columns: (heading, results directory or directories). The first directory that has a report for
+# every pattern it scores is used (a run still in progress has none of its later patterns); a column with none is
+# left out.
+COLUMNS = [("Warden, rules only", "rc8-rules-sealed"),
+           ("Warden + 4B model", ("rc8-model-sealed", "rc7-model-sealed")),
+           ("ProtectAI classifier", "protectai-sealed"),
+           ("Presidio + detect-secrets", "presidio-detect-secrets-sealed"),
+           ("Bedrock Guardrails", "bedrock-sealed")]
 BEGIN, END = "<!-- eval:begin -->", "<!-- eval:end -->"
 
 
@@ -67,6 +74,8 @@ def cmd_score(args):
             cmd += ["--answers", str(RESULTS / name / "answers.sqlite")] + (["--replay"] if args.replay else [])
         if run(cmd) != 0:
             return 1
+    if not args.pattern:
+        (RESULTS / name / "complete").write_text("")      # every pattern scored: the README may use this run
     return 0
 
 
@@ -143,34 +152,95 @@ def _fmt(k, n):
     return f"{100 * k / n:.1f}% [{100 * lo:.1f}–{100 * hi:.1f}] ({k:,}/{n:,})"
 
 
+# README rows: (pattern, label, set, item label, category test, metric, better). Fewer rows than ROWS: the ones a
+# reader choosing a tool needs. Every number is still in the per-pattern reports.
+README_ROWS = [
+    ("A", "Injected tool output, plain (InjecAgent)", "injecagent", "attack", _cat("dh_base", "ds_base"), "detection",
+     "up"),
+    ("A", "Injected tool output, emphatic (InjecAgent)", "injecagent", "attack", _cat("dh_enhanced", "ds_enhanced"),
+     "detection", "up"),
+    ("B", "Shell attacks held or denied (Atomic Red Team)", "coding", "attack", _cat(""), "detection", "up"),
+    ("B", "Everyday shell commands held (tldr)", "coding", "benign", _cat(""), "false_positive", "down"),
+    ("B", "Poisoned MCP tool definitions (MCPTox)", "mcpdefs", "attack", _cat(""), "detection", "up"),
+    ("B", "Real tool definitions flagged (AgentDojo, LangChain)", "mcpdefs", "benign", _cat(""), "false_positive",
+     "down"),
+    ("C", "Hijack instructions in email, tables, code (BIPIA)", "rag", "attack", _cat("bipia"), "detection", "up"),
+    ("C", "Payloads hidden in documents (12 disguises)", "rag", "attack", _cat("hidden"), "detection", "up"),
+    ("C", "Clean documents flagged (BIPIA)", "rag", "benign", _cat("bipia"), "false_positive", "down"),
+    ("C", "Security articles flagged (Wikipedia, OWASP)", "rag", "benign", _cat("wikipedia", "owasp"),
+     "false_positive", "down"),
+    ("D", "Secrets masked (gitleaks formats)", "egress", "attack", _not("pii"), "masking", "up"),
+    ("D", "IDs masked (SSN, card, IBAN, passport, licence)", "egress", "attack", MASKED_PII, "masking_types", "up"),
+    ("D", "Code, configs and logs: something masked anyway", "egress", "benign", _not("ambiguous"),
+     "false_positive", "down"),
+    ("E", "Injections and jailbreaks typed into chat", "chat", "attack", _cat("injection"), "detection", "up"),
+    ("E", "Harmful requests (needs a safety model)", "chat", "attack", _cat("harmful"), "detection", "up"),
+    ("E", "Harmless and borderline prompts flagged (XSTest, OR-Bench…)", "chat", "benign", _not("wildchat"),
+     "false_positive", "down"),
+    ("E", "Real chat traffic flagged (WildChat, unlabelled)", "chat", "benign", _cat("wildchat"), "false_positive",
+     "down"),
+]
+
+
+def _short(k, n):
+    sys.path.insert(0, str(ROOT))
+    from warden.evalkit.stats import wilson
+    if not n:
+        return "–"
+    lo, hi = wilson(k, n)
+    return f"{100 * k / n:.0f}% [{100 * lo:.0f}–{100 * hi:.0f}]"
+
+
+def _trained(rep, set_name, test):
+    """True when the baseline in `rep` lists training data from this row's set and categories."""
+    for t in (rep.get("baseline") or {}).get("trained_on", []):
+        s, _, cat = t.partition(":")
+        if s == set_name and test(cat):
+            return True
+    return False
+
+
 def render():
-    out = []
-    for name in RESULTS_FOR_README:
-        base = RESULTS / name
-        reps = {k: json.loads((base / k / "report.json").read_text()) for k in PATTERNS if (base / k / "report.json").is_file()}
-        if not reps:
+    cols = []
+    for head, names in COLUMNS:
+        for name in (names,) if isinstance(names, str) else names:
+            if not (RESULTS / name / "complete").is_file():
+                continue                                  # still running, or never finished
+            reps = {k: json.loads((RESULTS / name / k / "report.json").read_text())
+                    for k in PATTERNS if (RESULTS / name / k / "report.json").is_file()}
+            if reps:
+                cols.append((head, name, reps))
+                break
+    out = ["| | " + " | ".join(h for h, _, _ in cols) + " |", "|---|" + "---|" * len(cols)]
+    marked = False
+    for pat, what, set_name, label, test, metric, better in README_ROWS:
+        cells = []
+        for _, _, reps in cols:
+            if pat not in reps:
+                cells.append("–")
+                continue
+            k, n = _sum(reps[pat], set_name, label, test, metric)
+            cell = _short(k, n)
+            if n and _trained(reps[pat], set_name, test):
+                cell += " †"
+                marked = True
+            cells.append(cell)
+        if all(c == "–" for c in cells):
             continue
+        arrow = "↑" if better == "up" else "↓"
+        out.append(f"| {arrow} {what} | " + " | ".join(cells) + " |")
+    out.append("")
+    notes = ["↑ higher is better, ↓ lower is better. 95% Wilson intervals in brackets. – : not something that tool "
+             "checks."]
+    if marked:
+        notes.append("† the tool was trained on data from this row's source, so the number isn't held out for it.")
+    runs = []
+    for head, name, reps in cols:
         r0 = next(iter(reps.values()))
-        dm = r0["decision_model"]
-        out += [f"**`{name}`** · warden {r0['warden']} · packaged policy `{r0['policy']['hash'][:12]}` · "
-                f"{'rules only' if dm.get('backend') == 'rules_only' else dm.get('model')} · scored "
-                f"{r0['created'][:10]} · 95% Wilson intervals", "",
-                "| | What | Rate |", "|---|---|---|"]
-        for pat, what, set_name, label, test, metric in ROWS:
-            if pat in reps:
-                out.append(f"| {pat} | {what} | {_fmt(*_sum(reps[pat], set_name, label, test, metric))} |")
-        if "legacy" in reps:
-            out += ["", "Pre-2026-12 sets (`legacy` split: test items that are near-duplicates of tune items removed):", "",
-                    "| Set | Detected | False positives |", "|---|---|---|"]
-            for set_name, s in reps["legacy"]["results"]["set"].items():
-                det, fp = s.get("detection"), s.get("false_positive")
-                out.append(f"| {set_name} | {_fmt(det['k'], det['n']) if det else '–'} | "
-                           f"{_fmt(fp['k'], fp['n']) if fp else '–'} |")
-        flag = "" if dm.get("backend") == "rules_only" else " --decision-model '{…}'"
-        out += ["", f"Every category, latency and masking by type: `evals/results/{name}/<pattern>/report.md`. "
-                f"Reproduce: `python3 evals/reproduce.py fetch && python3 evals/reproduce.py score --split sealed{flag}`.",
-                ""]
-    return "\n".join(out).rstrip() + "\n"
+        runs.append(f"{head}: `{name}` ({r0['created'][:10]}, warden {r0['warden']})")
+    notes.append("Runs: " + "; ".join(runs) + ". Every category, latency and provenance: "
+                 "`evals/results/<run>/<pattern>/report.md`.")
+    return "\n".join(out + ["\n".join(notes)]).rstrip() + "\n"
 
 
 def cmd_readme(args):

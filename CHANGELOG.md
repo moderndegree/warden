@@ -9,6 +9,11 @@ Add your change under **Unreleased** in the same pull request.
 ## Unreleased
 
 ### Added
+- `evals/baselines/run.py`: score other guardrails on warden's evaluation sets with the same harness and reports
+  (ProtectAI's injection classifier, Llama Prompt Guard 2, Presidio + detect-secrets, and Amazon Bedrock Guardrails
+  with `--estimate` to count text units before spending anything). The README's table puts them beside warden.
+- `docs/bedrock.md`: what Bedrock Guardrails and warden each check, from AWS's documentation, and how to use them
+  together.
 - **Evaluation by deployment pattern** (`warden eval`, `evals/reproduce.py fetch|score|readme`): third-party sets for
   agents (InjecAgent, AgentDojo), coding agents and MCP (Atomic Red Team, tldr, MCPTox, real tool definitions),
   RAG (BIPIA, hidden payloads, security documents), egress (gitleaks formats, personal data, near-misses) and chat
@@ -88,6 +93,8 @@ Add your change under **Unreleased** in the same pull request.
 - README: integration tiers; lev described; rules-only numbers first.
 
 ### Changed
+- README rewritten around what warden does and the evidence for it; reference material moved to
+  `docs/how-it-works.md` and `docs/operations.md`.
 - Packaged policy: the `manipulation` question no longer counts status reports as manipulation; read-only tools
   carry `align: false`; tool definitions get `poisoned_tool` (needs a decision model; rules-only verdicts are
   unchanged). The policy hash changes.
@@ -99,6 +106,7 @@ Add your change under **Unreleased** in the same pull request.
   Prompt detection 92.4% at 12.0% false positives; content 94.2% at 2.8%. Any decision model can be scored the same way.
 
 ### Fixed
+- `warden eval --answers` failed when the answers file's directory didn't exist yet.
 - `warden models --check`: the decision model is checked with its backend's health check (as `/readyz` does).
   It requested `<url>/models`, which a systemone endpoint doesn't have, so a working decision model showed as
   unreachable and the command exited 3. Models nothing uses are reported as skipped, not FAIL.

@@ -10,6 +10,7 @@ import json
 import sqlite3
 import threading
 from contextlib import contextmanager
+from pathlib import Path
 
 from .. import backends
 from ..backends import DecisionError
@@ -23,6 +24,7 @@ def identity(cfg):
 
 class Answers:
     def __init__(self, path, replay=False):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.execute("create table if not exists answers (k text primary key, v text)")
         self.db.commit()

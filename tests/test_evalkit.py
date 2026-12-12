@@ -196,6 +196,13 @@ class Harness(unittest.TestCase):
             self.assertEqual(rep["results"]["overall"]["degraded"], 1)
         self.assertNotEqual(backends.make, stub)
 
+    def test_answers_file_in_a_new_directory(self):
+        from warden.evalkit.answers import Answers
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "new" / "run" / "answers.sqlite"
+            Answers(path).db.close()
+            self.assertTrue(path.is_file())
+
     def test_replay_needs_answers(self):
         self.assertEqual(main_eval_for_tests(["--replay", "--no-model", "--data", "x.jsonl"]), 2)
 
