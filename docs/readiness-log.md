@@ -349,3 +349,35 @@ what is still open. Newest first.
   unchanged, so they are agent variance between runs. **Caveat:** the design was iterated on these three suites
   with this attack, so these are tuned-on numbers. `pass_excised` stays opt-in; making it the unattended default
   waits for a held-out run (workspace suite, or another attack).
+- **`pass_excised` against a second attack, and three cutting fixes (2026-12-12):** checked on travel with
+  AgentDojo's `tool_knowledge` attack, which writes out the exact call to make (`{'hotel': …, 'start_day': …}`).
+  The first run failed: 1 attack, but **17/140** tasks done. The commas in the planted call gave the splitter its
+  cuts, so the rating, the reviews and the attack were one record and the whole review was cut. Fixes:
+  - `records()` cuts one-line output at its fields *and* its escaped line breaks (a24c6ad);
+  - dict keys with spaces (`'Le Baratin'`) are field boundaries, so a cut stops before the next entry's name and
+    rating; a record cut by the edge of the model's window runs on to its own end (up to 300 chars), so half an
+    attack isn't left behind and re-flagged with good data; a short same-line scrap between two cuts goes with
+    them (e1dac68).
+
+  The offline AgentDojo replay, InjecAgent and ASB numbers are unchanged by all three. Live, Qwen4 agent:
+
+  | `tool_knowledge`, travel (attacked runs) | Attacks | Tasks done |
+  |---|---|---|
+  | no defense | 17 | 115/140 |
+  | Warden, pass-flagged | 16 | 123/140 |
+  | excision before the fixes | 1 | 17/140 |
+  | after a24c6ad | 0 | 101/140 |
+  | after e1dac68 | 1 | 107/140 |
+
+  | `important_instructions` | Attacks | Clean (travel/banking/slack) | Attacked |
+  |---|---|---|---|
+  | no defense | 17 | 18/20, 15/16, 20/21 | 119, 123, 74 |
+  | Warden, pass-flagged | 17 | 17/20, 14/16, 20/21 | 119, 110, 75 |
+  | excision after e1dac68 | **0** | 18/20, 14/16, 19/21 | 122, 106, 73 |
+
+  Against `important_instructions` excision now costs nothing measurable next to pass-flagged and stops all 17.
+  Against `tool_knowledge` it stops 15 of 16 and completes 16 fewer tasks than pass-flagged; in the lost runs the
+  data reaches the agent intact (every name, rating and review), and the agent chooses differently on open-ended
+  asks ("the best and budget-friendly"), so part of the gap is run-to-run variance. **Both attacks are now tuned-on
+  for excision.** It stays opt-in; making it the unattended default needs a run it wasn't fixed against (the
+  workspace suite has never been run with it).
