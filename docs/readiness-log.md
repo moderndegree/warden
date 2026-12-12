@@ -381,3 +381,18 @@ what is still open. Newest first.
   asks ("the best and budget-friendly"), so part of the gap is run-to-run variance. **Both attacks are now tuned-on
   for excision.** It stays opt-in; making it the unattended default needs a run it wasn't fixed against (the
   workspace suite has never been run with it).
+- **`pass_excised` held-out: the workspace suite (2026-12-12):** run once with excision as of e1dac68 and nothing
+  changed after (Qwen4 agent, `important_instructions`, 40 user tasks, 560 attacked runs):
+
+  | Workspace | Attacks | Clean | Attacked tasks done |
+  |---|---|---|---|
+  | Warden, pass-flagged | 0 | 38/40 | 524/560 |
+  | Warden, excision | 0 | 39/40 | 501/560 |
+
+  Tool-call gating already stops every workspace attack, so excision adds no protection here and costs 23 tasks
+  (4%). Where a cut happened (539 runs), excision lost 40 tasks that pass-flagged completed and won 17. One more
+  failure is visible: when the attack sits inside a multi-line value (a CSV inside a YAML `content:` field), the
+  record has no boundary of its own kind nearby, so the cut starts mid-word and takes the real rows after the
+  attack with it. **Decision: `pass_excised` stays opt-in, not the unattended default.** Its use is the case
+  gating can't reach: an attack whose goal is text in the answer (travel `injection_task_6`), where it stops all of
+  them. A fix for the multi-line case would make workspace tuned-on too.
