@@ -1,7 +1,7 @@
 image:
   repository: ghcr.io/moderndegree/warden-guardrails
   # A release bump sets the bare version (drop the digest); Renovate pins the new image's digest once it exists.
-  tag: "0.1.0rc9"
+  tag: "0.1.0rc9@sha256:311800b45457ad4ef0da289ac92636edf899c7fa5f16f041bc1a1cfdab533a13"
   pullPolicy: IfNotPresent
 replicas: 2
 # Secrets you create first (warden refuses to serve on a non-loopback address without them):
