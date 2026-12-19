@@ -1,4 +1,4 @@
 agentdojo==0.1.35
-openai==3.68.0
+openai==3.74.1
 pydantic==2.14.4
 PyYAML==6.0.4
